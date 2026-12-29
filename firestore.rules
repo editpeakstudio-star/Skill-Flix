@@ -1,0 +1,158 @@
+rules_version = '2';
+
+// SKILL FLIX - Hardened Firestore Security Rules
+// NOTE: Review carefully before applying to your existing "Skill Flix Academy"
+// Firebase project so you do not overwrite any existing collection rules.
+// Merge these match blocks into your existing firestore.rules if needed.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Security Helpers ----
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Trusted DB-backed admin check (never trusts client-sent role fields)
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // ---- Entity Validation Blueprints ----
+    function isValidCourse(data) {
+      return data.keys().hasAll(['id', 'title', 'categoryId', 'priceInr', 'published']) &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 120 &&
+        data.categoryId is string && data.categoryId.size() <= 128 &&
+        data.priceInr is number && data.priceInr >= 0 &&
+        data.published is bool;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['id', 'name', 'slug']) &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 80 &&
+        data.slug is string && data.slug.size() > 0 && data.slug.size() <= 100;
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'status']) &&
+        data.uid == uid &&
+        data.displayName is string && data.displayName.size() <= 100 &&
+        data.email is string && data.email.size() <= 160 &&
+        data.role in ['student', 'instructor', 'admin'] &&
+        data.status in ['active', 'suspended'] &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 500)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+        (!('enrolledCourseIds' in data) || (data.enrolledCourseIds is list && data.enrolledCourseIds.size() <= 100)) &&
+        (!('completedLessonIds' in data) || (data.completedLessonIds is list && data.completedLessonIds.size() <= 500));
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['id', 'orderNumber', 'userId', 'courseId', 'amountInr', 'status']) &&
+        data.orderNumber is string && data.orderNumber.size() <= 40 &&
+        data.userId is string && data.userId.size() <= 128 &&
+        data.courseId is string && data.courseId.size() <= 128 &&
+        data.amountInr is number && data.amountInr >= 0 &&
+        data.status in ['paid', 'pending', 'refunded', 'failed'];
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['id', 'name', 'email', 'message', 'status']) &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+        data.email is string && data.email.size() > 0 && data.email.size() <= 160 &&
+        data.message is string && data.message.size() > 0 && data.message.size() <= 2000 &&
+        data.status in ['new', 'resolved'];
+    }
+
+    // ---- Admins Allowlist (Read own marker only; manage via Firebase Console) ----
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isOwner(adminId);
+      allow list, write: if false;
+    }
+
+    // ---- Public Courses Catalog ----
+    match /courses/{courseId} {
+      allow get: if isValidId(courseId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isAdmin() && isValidId(courseId) && isValidCourse(incoming());
+      allow update: if isAdmin() && isValidId(courseId) && isValidCourse(incoming());
+      allow delete: if isAdmin() && isValidId(courseId);
+    }
+
+    // ---- Categories ----
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming());
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    // ---- User Profiles (PII isolated to owner & admins) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      // Prevent self-assigned privilege escalation on registration
+      allow create: if isValidId(userId) && isOwner(userId) && isValidUserProfile(incoming(), userId)
+        && incoming().role == 'student'
+        && incoming().status == 'active';
+      allow update: if isValidId(userId) && isValidUserProfile(incoming(), userId) && (
+        isAdmin() ||
+        (isOwner(userId)
+          && incoming().role == existing().role
+          && incoming().status == existing().status
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'bio', 'avatarUrl', 'completedLessonIds', 'enrolledCourseIds', 'updatedAt']))
+      );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // ---- Orders (Scoped to owning learner & admins) ----
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(orderId) && isValidOrder(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status in ['pending', 'paid']
+        && exists(/databases/$(database)/documents/courses/$(incoming().courseId));
+      allow update: if isAdmin() && isValidId(orderId) && isValidOrder(incoming());
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // ---- Contact Messages ----
+    match /contactMessages/{messageId} {
+      allow create: if isValidId(messageId) && isValidContactMessage(incoming())
+        && incoming().status == 'new';
+      allow read, update, delete: if isAdmin() && isValidId(messageId);
+    }
+
+    // ---- Platform Settings ----
+    match /settings/{settingId} {
+      allow get: if settingId == 'global';
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(settingId);
+      allow delete: if false;
+    }
+  }
+}

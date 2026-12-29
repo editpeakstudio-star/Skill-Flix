@@ -1,0 +1,6 @@
+{
+  "name": "SKILL FLIX",
+  "description": "Digital skills learning platform, learner dashboard, and full-featured admin panel built for Firebase Authentication and Cloud Firestore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,498 @@
+import {
+  createUserWithEmailAndPassword,
+  GoogleAuthProvider,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile as fbUpdateProfile,
+} from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import {
+  INITIAL_CATEGORIES,
+  INITIAL_COURSES,
+  INITIAL_MESSAGES,
+  INITIAL_ORDERS,
+  INITIAL_SETTINGS,
+  INITIAL_USERS,
+} from '../data/seedData';
+import type {
+  Category,
+  ContactMessage,
+  Course,
+  Order,
+  PlatformSettings,
+  UserProfile,
+} from '../types';
+import {
+  auth,
+  db,
+  handleFirestoreError,
+  isFirebaseConfigured,
+  OperationType,
+  storage,
+} from './firebase';
+
+const STORAGE_KEYS = {
+  courses: 'skillflix_courses_v1',
+  categories: 'skillflix_categories_v1',
+  users: 'skillflix_users_v1',
+  orders: 'skillflix_orders_v1',
+  messages: 'skillflix_messages_v1',
+  settings: 'skillflix_settings_v1',
+  sessionUid: 'skillflix_session_uid_v1',
+};
+
+function readLocal<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeLocal<T>(key: string, value: T): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function uid(prefix: string): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `${prefix}-${Date.now().toString(36)}-${rand}`;
+}
+
+export function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+}
+
+// -------- Bootstrap Load --------
+export async function loadInitialData(isAdminUser: boolean) {
+  if (!isFirebaseConfigured || !db) {
+    return {
+      courses: readLocal<Course[]>(STORAGE_KEYS.courses, INITIAL_COURSES),
+      categories: readLocal<Category[]>(STORAGE_KEYS.categories, INITIAL_CATEGORIES),
+      users: readLocal<UserProfile[]>(STORAGE_KEYS.users, INITIAL_USERS),
+      orders: readLocal<Order[]>(STORAGE_KEYS.orders, INITIAL_ORDERS),
+      messages: readLocal<ContactMessage[]>(STORAGE_KEYS.messages, INITIAL_MESSAGES),
+      settings: readLocal<PlatformSettings>(STORAGE_KEYS.settings, INITIAL_SETTINGS),
+    };
+  }
+
+  // Non-destructive reads against existing Skill Flix Academy Firestore
+  let courses: Course[] = [];
+  let categories: Category[] = [];
+  let settings: PlatformSettings = INITIAL_SETTINGS;
+  let users: UserProfile[] = [];
+  let orders: Order[] = [];
+  let messages: ContactMessage[] = [];
+
+  try {
+    const cQuery = isAdminUser
+      ? query(collection(db, 'courses'), limit(100))
+      : query(collection(db, 'courses'), where('published', '==', true), limit(100));
+    const snap = await getDocs(cQuery);
+    courses = snap.docs.map((d) => ({ ...(d.data() as Course), id: d.id }));
+  } catch {
+    courses = INITIAL_COURSES;
+  }
+
+  try {
+    const snap = await getDocs(query(collection(db, 'categories'), limit(50)));
+    categories = snap.docs.map((d) => ({ ...(d.data() as Category), id: d.id }));
+  } catch {
+    categories = INITIAL_CATEGORIES;
+  }
+
+  try {
+    const sSnap = await getDoc(doc(db, 'settings', 'global'));
+    if (sSnap.exists()) {
+      settings = { ...INITIAL_SETTINGS, ...(sSnap.data() as PlatformSettings) };
+    }
+  } catch {
+    settings = INITIAL_SETTINGS;
+  }
+
+  if (auth?.currentUser) {
+    try {
+      const oQuery = isAdminUser
+        ? query(collection(db, 'orders'), limit(200))
+        : query(collection(db, 'orders'), where('userId', '==', auth.currentUser.uid), limit(50));
+      const snap = await getDocs(oQuery);
+      orders = snap.docs.map((d) => ({ ...(d.data() as Order), id: d.id }));
+    } catch {
+      orders = [];
+    }
+  }
+
+  if (isAdminUser) {
+    try {
+      const uSnap = await getDocs(query(collection(db, 'users'), limit(200)));
+      users = uSnap.docs.map((d) => ({ ...(d.data() as UserProfile), uid: d.id }));
+    } catch {
+      users = [];
+    }
+
+    try {
+      const mSnap = await getDocs(query(collection(db, 'contactMessages'), limit(100)));
+      messages = mSnap.docs.map((d) => ({ ...(d.data() as ContactMessage), id: d.id }));
+    } catch {
+      messages = [];
+    }
+  }
+
+  return {
+    courses: courses.length ? courses : [],
+    categories: categories.length ? categories : [],
+    users,
+    orders,
+    messages,
+    settings,
+  };
+}
+
+// -------- Auth Helpers --------
+export async function checkIsFirebaseAdmin(userUid: string): Promise<boolean> {
+  if (!isFirebaseConfigured || !db) return false;
+  try {
+    const adminSnap = await getDoc(doc(db, 'admins', userUid));
+    return adminSnap.exists();
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchUserProfile(userUid: string): Promise<UserProfile | null> {
+  if (!isFirebaseConfigured || !db) {
+    const users = readLocal<UserProfile[]>(STORAGE_KEYS.users, INITIAL_USERS);
+    return users.find((u) => u.uid === userUid) ?? null;
+  }
+  try {
+    const snap = await getDoc(doc(db, 'users', userUid));
+    return snap.exists() ? (snap.data() as UserProfile) : null;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, `users/${userUid}`);
+  }
+}
+
+export async function signInWithEmail(email: string, password: string): Promise<UserProfile> {
+  if (!isFirebaseConfigured || !auth || !db) {
+    const users = readLocal<UserProfile[]>(STORAGE_KEYS.users, INITIAL_USERS);
+    const match = users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+    if (!match) {
+      throw new Error('No account found for that email address in preview mode.');
+    }
+    if (match.status === 'suspended') {
+      throw new Error('This account has been suspended by an administrator.');
+    }
+    writeLocal(STORAGE_KEYS.sessionUid, match.uid);
+    return match;
+  }
+
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  const existing = await fetchUserProfile(cred.user.uid);
+  const isAdm = await checkIsFirebaseAdmin(cred.user.uid);
+
+  if (existing) {
+    if (isAdm && existing.role !== 'admin') {
+      return { ...existing, role: 'admin' };
+    }
+    return existing;
+  }
+
+  const profile: UserProfile = {
+    uid: cred.user.uid,
+    displayName: cred.user.displayName || email.split('@')[0],
+    email: cred.user.email || email,
+    phone: cred.user.phoneNumber || '',
+    bio: '',
+    role: isAdm ? 'admin' : 'student',
+    status: 'active',
+    enrolledCourseIds: [],
+    completedLessonIds: [],
+    referralCode: `SF-${cred.user.uid.slice(0, 6).toUpperCase()}`,
+    referralEarningsInr: 0,
+    createdAt: new Date().toISOString(),
+  };
+
+  try {
+    await setDoc(doc(db, 'users', cred.user.uid), {
+      ...profile,
+      role: 'student',
+    });
+  } catch {
+    // non-fatal if existing rules differ
+  }
+  return profile;
+}
+
+export async function registerWithEmail(
+  displayName: string,
+  email: string,
+  password: string,
+  phone = ''
+): Promise<UserProfile> {
+  if (!isFirebaseConfigured || !auth || !db) {
+    const users = readLocal<UserProfile[]>(STORAGE_KEYS.users, INITIAL_USERS);
+    const exists = users.some((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+    if (exists) {
+      throw new Error('An account with this email already exists.');
+    }
+    const newUser: UserProfile = {
+      uid: uid('usr'),
+      displayName: displayName.trim(),
+      email: email.trim().toLowerCase(),
+      phone: phone.trim(),
+      bio: '',
+      role: 'student',
+      status: 'active',
+      enrolledCourseIds: [],
+      completedLessonIds: [],
+      referralCode: `SF-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+      referralEarningsInr: 0,
+      createdAt: new Date().toISOString(),
+    };
+    writeLocal(STORAGE_KEYS.users, [newUser, ...users]);
+    writeLocal(STORAGE_KEYS.sessionUid, newUser.uid);
+    return newUser;
+  }
+
+  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  await fbUpdateProfile(cred.user, { displayName: displayName.trim() });
+
+  const newUser: UserProfile = {
+    uid: cred.user.uid,
+    displayName: displayName.trim(),
+    email: cred.user.email || email.trim(),
+    phone: phone.trim(),
+    bio: '',
+    role: 'student',
+    status: 'active',
+    enrolledCourseIds: [],
+    completedLessonIds: [],
+    referralCode: `SF-${cred.user.uid.slice(0, 6).toUpperCase()}`,
+    referralEarningsInr: 0,
+    createdAt: new Date().toISOString(),
+  };
+
+  try {
+    await setDoc(doc(db, 'users', cred.user.uid), newUser);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `users/${cred.user.uid}`);
+  }
+  return newUser;
+}
+
+export async function signInWithGoogleProvider(): Promise<UserProfile> {
+  if (!isFirebaseConfigured || !auth || !db) {
+    throw new Error('Connect your Skill Flix Academy Firebase config to enable Google Sign-In.');
+  }
+  const provider = new GoogleAuthProvider();
+  const cred = await signInWithPopup(auth, provider);
+  const existing = await fetchUserProfile(cred.user.uid);
+  const isAdm = await checkIsFirebaseAdmin(cred.user.uid);
+  if (existing) {
+    return isAdm ? { ...existing, role: 'admin' } : existing;
+  }
+  const newUser: UserProfile = {
+    uid: cred.user.uid,
+    displayName: cred.user.displayName || 'Learner',
+    email: cred.user.email || '',
+    phone: cred.user.phoneNumber || '',
+    bio: '',
+    avatarUrl: cred.user.photoURL || undefined,
+    role: 'student',
+    status: 'active',
+    enrolledCourseIds: [],
+    completedLessonIds: [],
+    referralCode: `SF-${cred.user.uid.slice(0, 6).toUpperCase()}`,
+    referralEarningsInr: 0,
+    createdAt: new Date().toISOString(),
+  };
+  await setDoc(doc(db, 'users', cred.user.uid), newUser);
+  return isAdm ? { ...newUser, role: 'admin' } : newUser;
+}
+
+export async function triggerPasswordReset(email: string): Promise<void> {
+  if (!isFirebaseConfigured || !auth) {
+    return;
+  }
+  await sendPasswordResetEmail(auth, email.trim());
+}
+
+export async function signOutCurrentUser(): Promise<void> {
+  if (!isFirebaseConfigured || !auth) {
+    localStorage.removeItem(STORAGE_KEYS.sessionUid);
+    return;
+  }
+  await signOut(auth);
+}
+
+export function getSavedPreviewSessionUid(): string | null {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.sessionUid);
+  } catch {
+    return null;
+  }
+}
+
+// -------- Persistence Writers (Firestore OR localStorage preview) --------
+export function persistLocalCourses(courses: Course[]) {
+  if (!isFirebaseConfigured) writeLocal(STORAGE_KEYS.courses, courses);
+}
+export function persistLocalCategories(categories: Category[]) {
+  if (!isFirebaseConfigured) writeLocal(STORAGE_KEYS.categories, categories);
+}
+export function persistLocalUsers(users: UserProfile[]) {
+  if (!isFirebaseConfigured) writeLocal(STORAGE_KEYS.users, users);
+}
+export function persistLocalOrders(orders: Order[]) {
+  if (!isFirebaseConfigured) writeLocal(STORAGE_KEYS.orders, orders);
+}
+export function persistLocalMessages(messages: ContactMessage[]) {
+  if (!isFirebaseConfigured) writeLocal(STORAGE_KEYS.messages, messages);
+}
+export function persistLocalSettings(settings: PlatformSettings) {
+  if (!isFirebaseConfigured) writeLocal(STORAGE_KEYS.settings, settings);
+}
+
+export async function saveCourseRemote(course: Course): Promise<void> {
+  if (!isFirebaseConfigured || !db) return;
+  try {
+    await setDoc(doc(db, 'courses', course.id), course);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `courses/${course.id}`);
+  }
+}
+
+export async function deleteCourseRemote(courseId: string): Promise<void> {
+  if (!isFirebaseConfigured || !db) return;
+  try {
+    await deleteDoc(doc(db, 'courses', courseId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `courses/${courseId}`);
+  }
+}
+
+export async function saveCategoryRemote(category: Category): Promise<void> {
+  if (!isFirebaseConfigured || !db) return;
+  try {
+    await setDoc(doc(db, 'categories', category.id), category);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `categories/${category.id}`);
+  }
+}
+
+export async function deleteCategoryRemote(categoryId: string): Promise<void> {
+  if (!isFirebaseConfigured || !db) return;
+  try {
+    await deleteDoc(doc(db, 'categories', categoryId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `categories/${categoryId}`);
+  }
+}
+
+export async function saveOrderRemote(order: Order): Promise<void> {
+  if (!isFirebaseConfigured || !db) return;
+  try {
+    await setDoc(doc(db, 'orders', order.id), order);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `orders/${order.id}`);
+  }
+}
+
+export async function updateOrderRemote(orderId: string, partial: Partial<Order>): Promise<void> {
+  if (!isFirebaseConfigured || !db) return;
+  try {
+    await updateDoc(doc(db, 'orders', orderId), partial);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
+  }
+}
+
+export async function updateUserRemote(userUid: string, partial: Partial<UserProfile>): Promise<void> {
+  if (!isFirebaseConfigured || !db) return;
+  try {
+    await updateDoc(doc(db, 'users', userUid), partial);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `users/${userUid}`);
+  }
+}
+
+export async function saveMessageRemote(message: ContactMessage): Promise<void> {
+  if (!isFirebaseConfigured || !db) return;
+  try {
+    await setDoc(doc(db, 'contactMessages', message.id), message);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `contactMessages/${message.id}`);
+  }
+}
+
+export async function updateMessageRemote(messageId: string, status: 'new' | 'resolved'): Promise<void> {
+  if (!isFirebaseConfigured || !db) return;
+  try {
+    await updateDoc(doc(db, 'contactMessages', messageId), { status });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `contactMessages/${messageId}`);
+  }
+}
+
+export async function saveSettingsRemote(settings: PlatformSettings): Promise<void> {
+  if (!isFirebaseConfigured || !db) return;
+  try {
+    await setDoc(doc(db, 'settings', 'global'), settings);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'settings/global');
+  }
+}
+
+export async function uploadThumbnailAsset(file: File, courseId: string): Promise<string> {
+  if (!isFirebaseConfigured || !storage) {
+    // Graceful local data URL preview when Storage isn't attached yet
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error('Failed to read image file.'));
+      reader.readAsDataURL(file);
+    });
+  }
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const storageRef = ref(storage, `courses/${courseId}/${Date.now()}_${safeName}`);
+  await uploadBytes(storageRef, file);
+  return getDownloadURL(storageRef);
+}
+
+export function formatMoney(amountInr: number, amountUsd: number, currency: 'INR' | 'USD'): string {
+  if (currency === 'USD') {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      maximumFractionDigits: 0,
+    }).format(amountUsd);
+  }
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  }).format(amountInr);
+}
