@@ -1,6 +1,7 @@
 import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -233,6 +234,50 @@ export async function fetchUserProfile(userUid: string): Promise<UserProfile | n
   }
 }
 
+export function formatAuthError(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+  const message = err instanceof Error ? err.message : String(err || '');
+
+  if (
+    code === 'auth/invalid-credential' ||
+    code === 'auth/wrong-password' ||
+    code === 'auth/user-not-found' ||
+    message.includes('auth/invalid-credential') ||
+    message.includes('auth/wrong-password') ||
+    message.includes('auth/user-not-found')
+  ) {
+    return 'Invalid email or password. Please check your credentials and try again.';
+  }
+  if (code === 'auth/invalid-email' || message.includes('auth/invalid-email')) {
+    return 'Please enter a valid email address.';
+  }
+  if (code === 'auth/email-already-in-use' || message.includes('auth/email-already-in-use')) {
+    return 'An account with this email already exists. Please sign in instead.';
+  }
+  if (code === 'auth/weak-password' || message.includes('auth/weak-password')) {
+    return 'Password must be at least 6 characters long.';
+  }
+  if (code === 'auth/too-many-requests' || message.includes('auth/too-many-requests')) {
+    return 'Too many failed attempts. Please wait a minute and try again.';
+  }
+  if (code === 'auth/network-request-failed' || message.includes('auth/network-request-failed')) {
+    return 'Network error while connecting to Firebase. Please check your connection and try again.';
+  }
+  if (code === 'auth/user-disabled' || message.includes('auth/user-disabled')) {
+    return 'This account has been disabled by an administrator.';
+  }
+  if (code === 'auth/operation-not-allowed' || message.includes('auth/operation-not-allowed')) {
+    return 'Email/Password sign-in is disabled in Firebase Console. Enable it under Authentication -> Sign-in method.';
+  }
+  if (message.startsWith('{') && message.includes('"error"')) {
+    return 'Could not sync your profile right now. Please try again.';
+  }
+  return message || 'Unable to complete authentication. Please try again.';
+}
+
 export async function signInWithEmail(email: string, password: string): Promise<UserProfile> {
   if (!isFirebaseConfigured || !auth || !db) {
     const users = readLocal<UserProfile[]>(STORAGE_KEYS.users, INITIAL_USERS);
@@ -247,23 +292,44 @@ export async function signInWithEmail(email: string, password: string): Promise<
     return match;
   }
 
-  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-  const existing = await fetchUserProfile(cred.user.uid);
+  let cred;
+  try {
+    cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  } catch (err) {
+    throw new Error(formatAuthError(err));
+  }
+
+  const isAdm = isVerifiedGoogleAdminSession(cred.user);
+  let existing: UserProfile | null = null;
+  try {
+    existing = await fetchUserProfile(cred.user.uid);
+  } catch (err) {
+    console.warn('Could not read user profile after sign-in, continuing with auth session:', err);
+    existing = null;
+  }
+
   if (existing) {
-    if (existing.status === 'suspended') {
+    if (existing.status === 'suspended' && !isAdm) {
       await signOut(auth);
       throw new Error('This account has been suspended. Contact support for help.');
     }
-    // Never elevate email/password users to admin — admin access requires verified Google Sign-In
-    return { ...existing, role: existing.role === 'admin' ? 'student' : existing.role };
+    // Admin access strictly matches the two-email allowlist enforced in firestore.rules
+    return {
+      ...existing,
+      displayName: existing.displayName || cred.user.displayName || email.split('@')[0],
+      avatarUrl: existing.avatarUrl || cred.user.photoURL || undefined,
+      role: isAdm ? 'admin' : existing.role === 'admin' ? 'student' : existing.role,
+    };
   }
 
   const profile: UserProfile = {
     uid: cred.user.uid,
     displayName: cred.user.displayName || email.split('@')[0],
-    email: cred.user.email || email,
+    email: cred.user.email || email.trim(),
     phone: cred.user.phoneNumber || '',
     bio: '',
+    // Keep stored role 'student' on initial doc creation to satisfy firestore.rules create checks;
+    // true admin permissions are enforced via the two-email allowlist in firestore.rules.
     role: 'student',
     status: 'active',
     enrolledCourseIds: [],
@@ -275,10 +341,20 @@ export async function signInWithEmail(email: string, password: string): Promise<
 
   try {
     await setDoc(doc(db, 'users', cred.user.uid), profile);
-  } catch {
-    // non-fatal if profile write is deferred
+  } catch (err) {
+    console.warn('Deferred creating user profile doc on sign-in:', err);
   }
-  return profile;
+  return isAdm ? { ...profile, role: 'admin' } : profile;
+}
+
+export async function sendCurrentEmailVerification(): Promise<void> {
+  if (!auth?.currentUser) {
+    throw new Error('Please sign in first to send a verification email.');
+  }
+  if (auth.currentUser.emailVerified) {
+    return;
+  }
+  await sendEmailVerification(auth.currentUser);
 }
 
 export async function registerWithEmail(
@@ -319,9 +395,19 @@ export async function registerWithEmail(
     return newUser;
   }
 
-  const cred = await createUserWithEmailAndPassword(auth, safeEmail, password);
-  await fbUpdateProfile(cred.user, { displayName: safeName });
+  let cred;
+  try {
+    cred = await createUserWithEmailAndPassword(auth, safeEmail, password);
+  } catch (err) {
+    throw new Error(formatAuthError(err));
+  }
+  try {
+    await fbUpdateProfile(cred.user, { displayName: safeName });
+  } catch {
+    // non-fatal if displayName update is deferred
+  }
 
+  const isAdm = isVerifiedGoogleAdminSession(cred.user);
   const newUser: UserProfile = {
     uid: cred.user.uid,
     displayName: safeName,
@@ -342,9 +428,9 @@ export async function registerWithEmail(
     await setDoc(doc(db, 'users', cred.user.uid), newUser);
     await recordSignupReferral(newUser);
   } catch (err) {
-    handleFirestoreError(err, OperationType.CREATE, `users/${cred.user.uid}`);
+    console.warn('Could not save profile doc immediately after registration:', err);
   }
-  return newUser;
+  return isAdm ? { ...newUser, role: 'admin' } : newUser;
 }
 
 export async function signInWithGoogleProvider(): Promise<UserProfile> {
@@ -430,7 +516,11 @@ export async function signInAdminWithGoogleProvider(): Promise<UserProfile> {
 
 export async function triggerPasswordReset(email: string): Promise<void> {
   if (!isFirebaseConfigured || !auth) return;
-  await sendPasswordResetEmail(auth, email.trim());
+  try {
+    await sendPasswordResetEmail(auth, email.trim());
+  } catch (err) {
+    throw new Error(formatAuthError(err));
+  }
 }
 
 export async function signOutCurrentUser(): Promise<void> {

@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Logo } from '../components/Logo';
 
 export const LoginPage: React.FC = () => {
-  const { login, resetPassword, notify } = useApp();
+  const { currentUser, isVerifiedAdmin, loading, login, resetPassword, notify } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from || '/dashboard';
@@ -16,13 +16,25 @@ export const LoginPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (!loading && currentUser) {
+      navigate(
+        isVerifiedAdmin ? '/admin' : from === '/admin' ? '/dashboard' : from,
+        { replace: true }
+      );
+    }
+  }, [loading, currentUser, isVerifiedAdmin, from, navigate]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setSubmitting(true);
     try {
-      await login(email, password);
-      navigate(from === '/admin' ? '/dashboard' : from, { replace: true });
+      const profile = await login(email, password);
+      navigate(
+        profile.role === 'admin' ? '/admin' : from === '/admin' ? '/dashboard' : from,
+        { replace: true }
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in.');
     } finally {

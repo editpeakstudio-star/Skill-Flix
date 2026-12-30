@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Trash2, Upload, Video, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, Trash2, Upload, Video, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { uploadThumbnailAsset } from '../../lib/dataService';
 import { isSafeUrl } from '../../lib/firebase';
+import { formatEpisodeNumber } from '../../lib/videoUtils';
 import type { Course, CourseLesson, CourseLevel, CourseModule } from '../../types';
 
 interface AdminCourseModalProps {
@@ -190,6 +191,20 @@ export const AdminCourseModal: React.FC<AdminCourseModalProps> = ({
     );
   };
 
+  const moveLesson = (modId: string, lessonIndex: number, direction: -1 | 1) => {
+    setModules((prev) =>
+      prev.map((m) => {
+        if (m.id !== modId) return m;
+        const target = lessonIndex + direction;
+        if (target < 0 || target >= m.lessons.length) return m;
+        const next = [...m.lessons];
+        const [moved] = next.splice(lessonIndex, 1);
+        next.splice(target, 0, moved);
+        return { ...m, lessons: next };
+      })
+    );
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
@@ -201,10 +216,18 @@ export const AdminCourseModal: React.FC<AdminCourseModalProps> = ({
       return;
     }
     const unsafeLesson = modules.some((m) =>
-      m.lessons.some((l) => l.videoUrl && !isSafeUrl(l.videoUrl))
+      m.lessons.some(
+        (l) =>
+          (l.videoUrl && !isSafeUrl(l.videoUrl)) ||
+          (l.thumbnailUrl && !isSafeUrl(l.thumbnailUrl))
+      )
     );
     if (unsafeLesson) {
-      notify('Invalid video URL', 'Lesson video URLs must start with https:// or http://', 'error');
+      notify(
+        'Invalid episode URL',
+        'Episode video and thumbnail URLs must start with https://, http://, or /',
+        'error'
+      );
       return;
     }
 
@@ -534,62 +557,102 @@ export const AdminCourseModal: React.FC<AdminCourseModalProps> = ({
                     </button>
                   </div>
 
-                  <div className="space-y-2 pl-1">
-                    {mod.lessons.map((lesson) => (
-                      <div
-                        key={lesson.id}
-                        className="grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-center rounded-lg bg-white dark:bg-[#121829] border border-slate-200 dark:border-white/[0.06] p-2"
-                      >
-                        <input
-                          type="text"
-                          value={lesson.title}
-                          onChange={(e) =>
-                            updateLesson(mod.id, lesson.id, { title: e.target.value })
-                          }
-                          placeholder="Lesson title"
-                          className="sm:col-span-5 rounded-md border border-slate-200 dark:border-white/10 bg-transparent px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:border-[#7B1FFE] focus:outline-none"
-                        />
-                        <input
-                          type="text"
-                          value={lesson.videoUrl || ''}
-                          onChange={(e) =>
-                            updateLesson(mod.id, lesson.id, { videoUrl: e.target.value })
-                          }
-                          placeholder="Video URL (https://...)"
-                          className="sm:col-span-4 rounded-md border border-slate-200 dark:border-white/10 bg-transparent px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:border-[#7B1FFE] focus:outline-none"
-                        />
-                        <input
-                          type="text"
-                          value={lesson.duration}
-                          onChange={(e) =>
-                            updateLesson(mod.id, lesson.id, { duration: e.target.value })
-                          }
-                          placeholder="12:00"
-                          className="sm:col-span-1 rounded-md border border-slate-200 dark:border-white/10 bg-transparent px-2 py-1.5 text-xs text-slate-900 dark:text-white tabular-nums focus:border-[#7B1FFE] focus:outline-none"
-                        />
-                        <div className="sm:col-span-2 flex items-center justify-end gap-2">
-                          <label className="inline-flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer">
+                  <div className="space-y-2.5 pl-1">
+                    {mod.lessons.map((lesson, lessonIdx) => {
+                      const epOffset = modules
+                        .slice(0, idx)
+                        .reduce((sum, prevMod) => sum + prevMod.lessons.length, 0);
+                      const epNum = epOffset + lessonIdx + 1;
+                      return (
+                        <div
+                          key={lesson.id}
+                          className="space-y-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#121829] p-2.5"
+                        >
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-center">
+                            <span className="sm:col-span-1 font-mono text-[11px] font-bold text-cyan-600 dark:text-cyan-400 tabular-nums">
+                              EP {formatEpisodeNumber(epNum)}
+                            </span>
                             <input
-                              type="checkbox"
-                              checked={Boolean(lesson.isPreview)}
+                              type="text"
+                              value={lesson.title}
                               onChange={(e) =>
-                                updateLesson(mod.id, lesson.id, { isPreview: e.target.checked })
+                                updateLesson(mod.id, lesson.id, { title: e.target.value })
                               }
-                              className="h-3.5 w-3.5 accent-[#7B1FFE]"
+                              placeholder="Episode title"
+                              className="sm:col-span-5 rounded-md border border-slate-200 dark:border-white/10 bg-transparent px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:border-cyan-400 focus:outline-none"
                             />
-                            Free
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => removeLesson(mod.id, lesson.id)}
-                            aria-label="Remove lesson"
-                            className="rounded p-1 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                            <input
+                              type="text"
+                              value={lesson.duration}
+                              onChange={(e) =>
+                                updateLesson(mod.id, lesson.id, { duration: e.target.value })
+                              }
+                              placeholder="12:00"
+                              className="sm:col-span-2 rounded-md border border-slate-200 dark:border-white/10 bg-transparent px-2 py-1.5 text-xs text-slate-900 dark:text-white tabular-nums focus:border-cyan-400 focus:outline-none"
+                            />
+                            <div className="sm:col-span-4 flex items-center justify-end gap-1.5">
+                              <label className="inline-flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer mr-1">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(lesson.isPreview)}
+                                  onChange={(e) =>
+                                    updateLesson(mod.id, lesson.id, { isPreview: e.target.checked })
+                                  }
+                                  className="h-3.5 w-3.5 accent-cyan-500"
+                                />
+                                Free
+                              </label>
+                              <button
+                                type="button"
+                                disabled={lessonIdx === 0}
+                                onClick={() => moveLesson(mod.id, lessonIdx, -1)}
+                                aria-label="Move episode up"
+                                className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 disabled:opacity-30"
+                              >
+                                <ArrowUp className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={lessonIdx === mod.lessons.length - 1}
+                                onClick={() => moveLesson(mod.id, lessonIdx, 1)}
+                                aria-label="Move episode down"
+                                className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 disabled:opacity-30"
+                              >
+                                <ArrowDown className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => removeLesson(mod.id, lesson.id)}
+                                aria-label="Remove episode"
+                                className="rounded p-1 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <input
+                              type="text"
+                              value={lesson.videoUrl || ''}
+                              onChange={(e) =>
+                                updateLesson(mod.id, lesson.id, { videoUrl: e.target.value })
+                              }
+                              placeholder="Video URL (YouTube / Vimeo / Drive / MP4)"
+                              className="rounded-md border border-slate-200 dark:border-white/10 bg-transparent px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:border-cyan-400 focus:outline-none"
+                            />
+                            <input
+                              type="text"
+                              value={lesson.thumbnailUrl || ''}
+                              onChange={(e) =>
+                                updateLesson(mod.id, lesson.id, { thumbnailUrl: e.target.value })
+                              }
+                              placeholder="Episode thumbnail URL (optional)"
+                              className="rounded-md border border-slate-200 dark:border-white/10 bg-transparent px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:border-cyan-400 focus:outline-none"
+                            />
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               ))}

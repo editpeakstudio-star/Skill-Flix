@@ -36,7 +36,16 @@ export const HomePage: React.FC = () => {
     currency,
     setCurrency,
     currentUser,
+    settings,
   } = useApp();
+
+  const activeTestimonials =
+    settings.testimonials && settings.testimonials.length > 0
+      ? settings.testimonials
+      : TESTIMONIALS;
+  const activeFaqs =
+    settings.faqs && settings.faqs.length > 0 ? settings.faqs : FAQ_ITEMS;
+  const activeBanners = (settings.banners || []).filter((b) => b.active && b.title.trim());
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
@@ -520,7 +529,7 @@ export const HomePage: React.FC = () => {
           </div>
 
           <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
-            {TESTIMONIALS.map((t) => (
+            {activeTestimonials.map((t) => (
               <figure
                 key={t.id}
                 className="flex flex-col justify-between rounded-3xl border border-purple-900/[0.08] bg-[#FBF9FF] p-6 shadow-card-soft sm:p-7"
@@ -714,7 +723,7 @@ export const HomePage: React.FC = () => {
             </div>
 
             <div className="divide-y divide-purple-900/[0.08] overflow-hidden rounded-3xl border border-purple-900/[0.08] bg-white shadow-card-soft lg:col-span-8">
-              {FAQ_ITEMS.map((faq, idx) => {
+              {activeFaqs.map((faq, idx) => {
                 const isOpen = openFaq === idx;
                 return (
                   <div key={faq.q}>
@@ -743,6 +752,30 @@ export const HomePage: React.FC = () => {
                 );
               })}
             </div>
+            {activeBanners.length > 0 && (
+              <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2 lg:col-span-12">
+                {activeBanners.map((b) => (
+                  <div
+                    key={b.id}
+                    className="flex flex-col justify-between gap-4 rounded-3xl border border-purple-300/40 bg-hero-royal p-6 text-white sm:flex-row sm:items-center"
+                  >
+                    <div>
+                      <p className="font-display text-lg font-bold">{b.title}</p>
+                      {b.subtitle && <p className="mt-1 text-xs text-purple-100/85">{b.subtitle}</p>}
+                    </div>
+                    {b.ctaLabel && b.ctaUrl && (
+                      <Link
+                        to={b.ctaUrl.startsWith('/') ? b.ctaUrl : '/courses'}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-5 py-2 text-xs font-bold text-[#2A0A6D] hover:bg-purple-50"
+                      >
+                        {b.ctaLabel}
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </section>

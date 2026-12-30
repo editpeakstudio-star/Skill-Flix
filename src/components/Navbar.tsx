@@ -217,7 +217,7 @@ export const Navbar: React.FC = () => {
               </button>
             )}
 
-            {/* Conditional Admin button — strictly visible to verified Google admin sessions */}
+            {/* Conditional Admin button — visible only to the two authorized admin emails */}
             {isVerifiedAdmin && (
               <Link
                 to="/admin"

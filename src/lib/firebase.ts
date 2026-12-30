@@ -29,10 +29,11 @@ export function isAuthorizedAdminEmail(email?: string | null): boolean {
   return (AUTHORIZED_ADMIN_EMAILS as readonly string[]).includes(normalized);
 }
 
+// Authoritative client helper matching firestore.rules isAdmin():
+// grants admin access immediately to the two authorized admin emails.
 export function isVerifiedGoogleAdminSession(user?: User | null): boolean {
-  if (!user || !user.emailVerified || !user.email) return false;
-  const signedInWithGoogle = user.providerData.some((p) => p.providerId === 'google.com');
-  return signedInWithGoogle && isAuthorizedAdminEmail(user.email);
+  if (!user || !user.email) return false;
+  return isAuthorizedAdminEmail(user.email);
 }
 
 export function isSafeUrl(url: string): boolean {

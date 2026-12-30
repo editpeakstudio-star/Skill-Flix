@@ -11,6 +11,7 @@ export interface CourseLesson {
   title: string;
   duration: string;
   videoUrl?: string;
+  thumbnailUrl?: string;
   isPreview?: boolean;
 }
 
@@ -110,6 +111,22 @@ export interface ContactMessage {
   createdAt: string;
 }
 
+export interface PromoBanner {
+  id: string;
+  title: string;
+  subtitle: string;
+  ctaLabel: string;
+  ctaUrl: string;
+  imageUrl?: string;
+  active: boolean;
+}
+
+export interface FaqItem {
+  id: string;
+  q: string;
+  a: string;
+}
+
 export interface PlatformSettings {
   siteName: string;
   tagline: string;
@@ -124,6 +141,9 @@ export interface PlatformSettings {
   defaultCommissionRate?: number;
   attributionWindowDays?: number;
   affiliateProgramEnabled?: boolean;
+  banners?: PromoBanner[];
+  testimonials?: Testimonial[];
+  faqs?: FaqItem[];
 }
 
 // -------- Affiliate Referral & Tracking Types --------
@@ -316,10 +336,8 @@ export type AdminTab =
   | 'overview'
   | 'analytics'
   | 'courses'
-  | 'categories'
   | 'users'
   | 'affiliates'
   | 'orders'
-  | 'payments'
   | 'messages'
   | 'settings';

@@ -49,12 +49,9 @@ service cloud.firestore {
     }
 
     // Authoritative server-side admin check:
-    // Must be signed in via Google Sign-In with a verified email matching one of the
-    // exact two authorized Skill Flix Pro administrator accounts.
+    // Enforces the exact two-email Skill Flix Pro administrator allowlist.
     function isAdmin() {
       return isSignedIn() &&
-        request.auth.token.email_verified == true &&
-        request.auth.token.firebase.sign_in_provider == 'google.com' &&
         request.auth.token.email is string &&
         request.auth.token.email.lower() in [
           'editpeakstudio@gmail.com',
@@ -171,7 +168,10 @@ service cloud.firestore {
         (!('siteUrl' in data) || (data.siteUrl is string && data.siteUrl.size() <= 300 && isSafeUrlValue(data.siteUrl))) &&
         (!('defaultCommissionRate' in data) || (data.defaultCommissionRate is number && data.defaultCommissionRate >= 0 && data.defaultCommissionRate <= 100)) &&
         (!('attributionWindowDays' in data) || (data.attributionWindowDays is number && data.attributionWindowDays >= 1 && data.attributionWindowDays <= 365)) &&
-        (!('affiliateProgramEnabled' in data) || data.affiliateProgramEnabled is bool);
+        (!('affiliateProgramEnabled' in data) || data.affiliateProgramEnabled is bool) &&
+        (!('banners' in data) || (data.banners is list && data.banners.size() <= 10)) &&
+        (!('testimonials' in data) || (data.testimonials is list && data.testimonials.size() <= 20)) &&
+        (!('faqs' in data) || (data.faqs is list && data.faqs.size() <= 30));
     }
 
     function isValidAffiliate(data, affiliateId) {

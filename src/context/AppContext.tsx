@@ -108,6 +108,7 @@ interface AppContextValue {
   // Users & Affiliates
   updateUserRole: (userUid: string, role: UserRole) => Promise<void>;
   updateUserStatus: (userUid: string, status: UserStatus) => Promise<void>;
+  updateUserCourses: (userUid: string, enrolledCourseIds: string[]) => Promise<void>;
   updateAffiliateEarnings: (userUid: string, referralEarningsInr: number) => Promise<void>;
   // Messages
   submitContactMessage: (payload: Omit<ContactMessage, 'id' | 'status' | 'createdAt'>) => Promise<void>;
@@ -262,10 +263,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Auth actions
   const login = useCallback(async (email: string, password: string) => {
     const profile = await signInWithEmail(email, password);
-    setIsVerifiedAdmin(false);
+    const verifiedAdmin = isVerifiedGoogleAdminSession(auth?.currentUser);
+    setIsVerifiedAdmin(verifiedAdmin);
     setCurrentUser(profile);
     if (isFirebaseConfigured) {
-      await refreshData(false);
+      try {
+        await refreshData(verifiedAdmin);
+      } catch (err) {
+        console.warn('Background data refresh after login failed:', err);
+      }
     }
     notify('Welcome back', `Signed in as ${profile.displayName}`);
     return profile;
@@ -274,17 +280,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const register = useCallback(
     async (name: string, email: string, password: string, phone = '', state = '') => {
       const profile = await registerWithEmail(name, email, password, phone, state);
-      setIsVerifiedAdmin(false);
+      const verifiedAdmin = isVerifiedGoogleAdminSession(auth?.currentUser);
+      setIsVerifiedAdmin(verifiedAdmin);
       setCurrentUser(profile);
       setUsers((prev) => {
         const next = prev.some((u) => u.uid === profile.uid) ? prev : [profile, ...prev];
         persistLocalUsers(next);
         return next;
       });
+      if (isFirebaseConfigured && verifiedAdmin) {
+        try {
+          await refreshData(true);
+        } catch (err) {
+          console.warn('Background admin data refresh after register failed:', err);
+        }
+      }
       notify('Account created', `Welcome to SKILL FLIX, ${profile.displayName}`);
       return profile;
     },
-    [notify]
+    [notify, refreshData]
   );
 
   const loginWithGoogle = useCallback(async () => {
@@ -675,6 +689,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [notify]
   );
 
+  const updateUserCourses = useCallback(
+    async (userUid: string, enrolledCourseIds: string[]) => {
+      const uniqueIds = Array.from(new Set(enrolledCourseIds));
+      await updateUserRemote(userUid, {
+        enrolledCourseIds: uniqueIds,
+        updatedAt: new Date().toISOString(),
+      });
+      setUsers((prev) => {
+        const next = prev.map((u) =>
+          u.uid === userUid ? { ...u, enrolledCourseIds: uniqueIds } : u
+        );
+        persistLocalUsers(next);
+        return next;
+      });
+      setCurrentUser((prev) =>
+        prev && prev.uid === userUid ? { ...prev, enrolledCourseIds: uniqueIds } : prev
+      );
+      notify('Course access updated', `User now has access to ${uniqueIds.length} package(s).`);
+    },
+    [notify]
+  );
+
   // Messages
   const submitContactMessage = useCallback(
     async (payload: Omit<ContactMessage, 'id' | 'status' | 'createdAt'>) => {
@@ -763,6 +799,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       updateOrderStatus,
       updateUserRole,
       updateUserStatus,
+      updateUserCourses,
       updateAffiliateEarnings,
       submitContactMessage,
       toggleMessageStatus,
@@ -804,6 +841,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       updateOrderStatus,
       updateUserRole,
       updateUserStatus,
+      updateUserCourses,
       updateAffiliateEarnings,
       submitContactMessage,
       toggleMessageStatus,
