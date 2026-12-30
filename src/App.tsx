@@ -20,6 +20,8 @@ import { AdminLoginPage } from './pages/admin/AdminLoginPage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AffiliateProgramPage } from './pages/AffiliateProgramPage';
 import { AffiliateDashboardPage } from './pages/AffiliateDashboardPage';
+import { AffiliateLinksPage } from './pages/AffiliateLinksPage';
+import { LeaderboardPage } from './pages/LeaderboardPage';
 import { ReferralTracker } from './components/ReferralTracker';
 
 function ScrollToTop() {
@@ -55,19 +57,39 @@ export default function App() {
             <Route path="/course/:slug" element={<PublicLayout><CourseDetailPage /></PublicLayout>} />
             <Route path="/about" element={<PublicLayout><AboutPage /></PublicLayout>} />
             <Route path="/affiliate" element={<PublicLayout><AffiliateProgramPage /></PublicLayout>} />
-            <Route path="/income-sources" element={<PublicLayout><IncomeSourcesPage /></PublicLayout>} />
+            <Route path="/leaderboard" element={<PublicLayout><LeaderboardPage /></PublicLayout>} />
+            <Route
+              path="/income-sources"
+              element={
+                <PublicLayout>
+                  <ProtectedRoute>
+                    <IncomeSourcesPage />
+                  </ProtectedRoute>
+                </PublicLayout>
+              }
+            />
             <Route path="/contact" element={<PublicLayout><ContactPage /></PublicLayout>} />
             <Route path="/legal/:type" element={<PublicLayout><LegalPage /></PublicLayout>} />
             <Route path="/login" element={<PublicLayout><LoginPage /></PublicLayout>} />
             <Route path="/register" element={<PublicLayout><RegisterPage /></PublicLayout>} />
 
-            {/* Affiliate Partner Dashboard (Protected) */}
+            {/* Affiliate Partner Dashboard & Links (Protected) */}
             <Route
               path="/affiliate/dashboard"
               element={
                 <PublicLayout>
                   <ProtectedRoute>
                     <AffiliateDashboardPage />
+                  </ProtectedRoute>
+                </PublicLayout>
+              }
+            />
+            <Route
+              path="/affiliate/links"
+              element={
+                <PublicLayout>
+                  <ProtectedRoute>
+                    <AffiliateLinksPage />
                   </ProtectedRoute>
                 </PublicLayout>
               }

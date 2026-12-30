@@ -57,6 +57,7 @@
         "displayName": { "type": "string", "maxLength": 100 },
         "email": { "type": "string", "format": "email", "maxLength": 160 },
         "phone": { "type": "string", "maxLength": 30 },
+        "state": { "type": "string", "maxLength": 80 },
         "bio": { "type": "string", "maxLength": 500 },
         "avatarUrl": { "type": "string", "maxLength": 1000 },
         "role": { "type": "string", "enum": ["student", "instructor", "admin"] },
@@ -161,6 +162,7 @@
       "properties": {
         "code": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^[A-Z0-9]+$" },
         "affiliateId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "affiliateName": { "type": "string", "maxLength": 100 },
         "status": { "type": "string", "enum": ["pending", "active", "suspended", "rejected"] },
         "createdAt": { "type": "string", "format": "date-time" }
       },
@@ -281,6 +283,19 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "affiliateId", "amountInr", "method", "reference", "commissionIds", "recordedBy", "status"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public zero-PII ranking entry computed strictly from verified (approved/paid) affiliate commissions. Written only by verified Google admins or trusted backend.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "avatarUrl": { "type": "string", "maxLength": 1000 },
+        "verifiedEarningsInr": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "displayName", "verifiedEarningsInr", "updatedAt"]
     }
   },
   "firestore": {
@@ -335,6 +350,10 @@
     "/payouts/{payoutId}": {
       "schema": { "$ref": "#/entities/Payout" },
       "description": "Affiliate payout records; writable only by verified Google admins."
+    },
+    "/leaderboard/{affiliateId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public zero-PII Top Earners leaderboard projection; readable publicly, writable only by verified Google admins / trusted backend."
     }
   }
 }

@@ -79,12 +79,12 @@ interface AppContextValue {
   dismissToast: (id: string) => void;
   // Auth
   login: (email: string, password: string) => Promise<UserProfile>;
-  register: (name: string, email: string, password: string, phone?: string) => Promise<UserProfile>;
+  register: (name: string, email: string, password: string, phone?: string, state?: string) => Promise<UserProfile>;
   loginWithGoogle: () => Promise<UserProfile>;
   loginAdminWithGoogle: () => Promise<UserProfile>;
   logout: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
-  updateOwnProfile: (updates: Partial<Pick<UserProfile, 'displayName' | 'phone' | 'bio' | 'avatarUrl'>>) => Promise<void>;
+  updateOwnProfile: (updates: Partial<Pick<UserProfile, 'displayName' | 'phone' | 'state' | 'bio' | 'avatarUrl'>>) => Promise<void>;
   toggleLessonComplete: (lessonId: string) => Promise<void>;
   // Admin catalog seed (non-destructive)
   seedStarterCatalog: () => Promise<{ categoriesAdded: number; coursesAdded: number }>;
@@ -195,6 +195,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (profile) {
             setCurrentUser({
               ...profile,
+              displayName: profile.displayName || fbUser.displayName || fbUser.email?.split('@')[0] || 'Learner',
+              avatarUrl: profile.avatarUrl || fbUser.photoURL || undefined,
               role: verifiedAdmin ? 'admin' : profile.role === 'admin' ? 'student' : profile.role,
             });
           } else {
@@ -270,8 +272,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [notify, refreshData]);
 
   const register = useCallback(
-    async (name: string, email: string, password: string, phone = '') => {
-      const profile = await registerWithEmail(name, email, password, phone);
+    async (name: string, email: string, password: string, phone = '', state = '') => {
+      const profile = await registerWithEmail(name, email, password, phone, state);
       setIsVerifiedAdmin(false);
       setCurrentUser(profile);
       setUsers((prev) => {
@@ -325,7 +327,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const updateOwnProfile = useCallback(
-    async (updates: Partial<Pick<UserProfile, 'displayName' | 'phone' | 'bio' | 'avatarUrl'>>) => {
+    async (updates: Partial<Pick<UserProfile, 'displayName' | 'phone' | 'state' | 'bio' | 'avatarUrl'>>) => {
       if (!currentUser) return;
       const merged: UserProfile = {
         ...currentUser,

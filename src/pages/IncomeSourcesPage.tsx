@@ -1,11 +1,27 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Check, Wallet } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { INCOME_SOURCES } from '../data/seedData';
 
+const TRACK_ID_MAP: Record<string, string> = {
+  freelancing: 'inc-2',
+  'digital-products': 'inc-3',
+};
+
 export const IncomeSourcesPage: React.FC = () => {
   const { currentUser } = useApp();
+  const [searchParams] = useSearchParams();
+  const requestedTrack = searchParams.get('track') || '';
+  const focusedId = TRACK_ID_MAP[requestedTrack] || '';
+
+  useEffect(() => {
+    if (!focusedId) return;
+    const el = document.getElementById(focusedId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [focusedId]);
 
   return (
     <div className="min-h-screen bg-[#F6F2FF]">
@@ -23,10 +39,10 @@ export const IncomeSourcesPage: React.FC = () => {
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link
-              to={currentUser ? '/dashboard' : '/register'}
+              to={currentUser ? '/affiliate/dashboard' : '/register'}
               className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-bold text-[#2A0A6D] shadow-lg"
             >
-              {currentUser ? 'View My Referral Code' : 'Get Started Free'}
+              {currentUser ? 'Open Affiliate Dashboard' : 'Get Started Free'}
               <ArrowRight className="h-4 w-4 text-[#7B1FFE]" aria-hidden="true" />
             </Link>
           </div>
@@ -35,11 +51,18 @@ export const IncomeSourcesPage: React.FC = () => {
 
       <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {INCOME_SOURCES.map((src, idx) => (
-            <div
-              key={src.id}
-              className="flex flex-col rounded-3xl border border-purple-900/[0.08] bg-white p-7 shadow-card-soft"
-            >
+          {INCOME_SOURCES.map((src, idx) => {
+            const isFocused = focusedId === src.id;
+            return (
+              <div
+                key={src.id}
+                id={src.id}
+                className={`flex flex-col rounded-3xl border bg-white p-7 shadow-card-soft transition-all ${
+                  isFocused
+                    ? 'border-[#7B1FFE] ring-2 ring-[#7B1FFE]/30'
+                    : 'border-purple-900/[0.08]'
+                }`}
+              >
               <div className="flex items-center justify-between text-xs font-semibold">
                 <span className="font-mono text-[#7B1FFE] tabular-nums">
                   Track {String(idx + 1).padStart(2, '0')}
@@ -69,7 +92,8 @@ export const IncomeSourcesPage: React.FC = () => {
                 </Link>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
 
         <p className="mt-12 text-center text-xs leading-relaxed text-slate-500">

@@ -5,7 +5,7 @@ import { useApp } from '../context/AppContext';
 import { Logo } from '../components/Logo';
 
 export const LoginPage: React.FC = () => {
-  const { login, loginWithGoogle, resetPassword, isFirebaseLive, notify } = useApp();
+  const { login, resetPassword, notify } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from || '/dashboard';
@@ -30,18 +30,10 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const handleGoogle = async () => {
-    setError('');
-    try {
-      await loginWithGoogle();
-      navigate(from === '/admin' ? '/dashboard' : from, { replace: true });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google Sign-In failed.');
-    }
-  };
-
   const handleReset = async () => {
+    setError('');
     if (!email.trim()) {
+      setError('Enter your registered email address first to receive a password reset link.');
       notify('Enter email first', 'Type your registered email to receive a reset link.', 'info');
       return;
     }
@@ -64,17 +56,24 @@ export const LoginPage: React.FC = () => {
         </div>
 
         {error && (
-          <div className="mt-5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
+          <div
+            role="alert"
+            className="mt-5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700"
+          >
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Email Address</label>
+            <label htmlFor="login-email" className="block text-xs font-semibold text-slate-700">
+              Email Address
+            </label>
             <input
+              id="login-email"
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
@@ -84,7 +83,9 @@ export const LoginPage: React.FC = () => {
 
           <div>
             <div className="flex items-center justify-between">
-              <label className="block text-xs font-semibold text-slate-700">Password</label>
+              <label htmlFor="login-password" className="block text-xs font-semibold text-slate-700">
+                Password
+              </label>
               <button
                 type="button"
                 onClick={handleReset}
@@ -95,8 +96,10 @@ export const LoginPage: React.FC = () => {
             </div>
             <div className="relative mt-1.5">
               <input
+                id="login-password"
                 type={showPass ? 'text' : 'password'}
                 required
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
@@ -121,16 +124,6 @@ export const LoginPage: React.FC = () => {
             {submitting ? 'Signing in...' : 'Sign In'}
           </button>
         </form>
-
-        {isFirebaseLive && (
-          <button
-            type="button"
-            onClick={handleGoogle}
-            className="mt-3 w-full rounded-full border border-purple-200 bg-white py-2.5 text-sm font-semibold text-[#2A0A6D] transition-colors hover:bg-purple-50"
-          >
-            Continue with Google
-          </button>
-        )}
 
         <p className="mt-6 text-center text-xs text-slate-600">
           Don’t have an account?{' '}

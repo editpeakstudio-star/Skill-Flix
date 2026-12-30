@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -16,6 +17,7 @@ import type {
   AffiliateStatus,
   Commission,
   CommissionStatus,
+  LeaderboardEntry,
   Order,
   OrderStatus,
   Payout,
@@ -237,6 +239,7 @@ export async function joinAffiliateProgram(params: {
   const codeDoc: ReferralCodeRecord = {
     code,
     affiliateId: params.user.uid,
+    affiliateName: (params.user.displayName.trim() || 'Partner').slice(0, 100),
     status: 'pending',
     createdAt: now,
   };
@@ -470,6 +473,7 @@ export async function adminUpdateAffiliateStatus(
     {
       code: affiliate.referralCode,
       affiliateId: affiliate.id,
+      affiliateName: (affiliate.userName.trim() || 'Partner').slice(0, 100),
       status,
       createdAt: affiliate.createdAt || now,
     },
@@ -681,6 +685,16 @@ export async function adminSettleOrderAndCommission(params: {
     handleFirestoreError(err, OperationType.WRITE, `orders/${order.id}`);
   }
 
+  // Keep public leaderboard synced if a verified commission was created/reversed/rejected
+  const affectedAffiliateId = result.commissionCreated?.affiliateId || order.affiliateId;
+  if (result.commissionUpdated && affectedAffiliateId) {
+    await syncLeaderboardEntryForAffiliate(affectedAffiliateId).catch(() => {});
+  } else if (result.commissionUpdated) {
+    const cSnap = await getDoc(doc(db, 'commissions', order.id)).catch(() => null);
+    const aid = cSnap?.exists() ? (cSnap.data() as Commission).affiliateId : '';
+    if (aid) await syncLeaderboardEntryForAffiliate(aid).catch(() => {});
+  }
+
   return result;
 }
 
@@ -700,10 +714,19 @@ export async function adminUpdateCommissionStatus(
   if (status === 'approved') payload.approvedAt = now;
   if (status === 'paid') payload.paidAt = now;
 
+  let affiliateId = '';
   try {
+    const comSnap = await getDoc(doc(db, 'commissions', commissionId));
+    if (comSnap.exists()) {
+      affiliateId = (comSnap.data() as Commission).affiliateId;
+    }
     await updateDoc(doc(db, 'commissions', commissionId), payload);
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `commissions/${commissionId}`);
+  }
+
+  if (affiliateId) {
+    await syncLeaderboardEntryForAffiliate(affiliateId).catch(() => {});
   }
 }
 
@@ -788,5 +811,97 @@ export async function adminRecordPayout(params: {
     handleFirestoreError(err, OperationType.WRITE, `payouts/${payoutId}`);
   }
 
+  await syncLeaderboardEntryForAffiliate(affiliate.id).catch(() => {});
+
   return payoutDoc;
+}
+
+/**
+ * Recomputes a single affiliate's public zero-PII leaderboard document strictly
+ * from verified (approved or paid) commissions deduplicated by orderId.
+ * Removes the entry if verified earnings drop to 0 (e.g., refunds/reversals).
+ */
+export async function syncLeaderboardEntryForAffiliate(affiliateId: string): Promise<void> {
+  if (!isFirebaseConfigured || !db || !affiliateId) return;
+  assertAdmin();
+
+  const [userSnap, affSnap, comSnap] = await Promise.all([
+    getDoc(doc(db, 'users', affiliateId)),
+    getDoc(doc(db, 'affiliates', affiliateId)),
+    getDocs(
+      query(
+        collection(db, 'commissions'),
+        where('affiliateId', '==', affiliateId),
+        limit(500)
+      )
+    ),
+  ]);
+
+  const seenOrders = new Set<string>();
+  let verifiedEarningsInr = 0;
+
+  for (const d of comSnap.docs) {
+    const c = d.data() as Commission;
+    const key = c.orderId || d.id;
+    if (seenOrders.has(key)) continue;
+    seenOrders.add(key);
+    if (c.status === 'approved' || c.status === 'paid') {
+      verifiedEarningsInr += Number(c.commissionAmountInr) || 0;
+    }
+  }
+
+  const ref = doc(db, 'leaderboard', affiliateId);
+  if (verifiedEarningsInr <= 0) {
+    await deleteDoc(ref).catch(() => {});
+    return;
+  }
+
+  const userProfile = userSnap.exists() ? (userSnap.data() as UserProfile) : null;
+  const affProfile = affSnap.exists() ? (affSnap.data() as Affiliate) : null;
+  const rawName = (userProfile?.displayName || affProfile?.userName || 'Skill Flix Partner').trim();
+  const rawAvatar = (userProfile?.avatarUrl || '').trim();
+  const safeAvatar =
+    rawAvatar.startsWith('https://') || rawAvatar.startsWith('http://') || rawAvatar.startsWith('/')
+      ? rawAvatar.slice(0, 1000)
+      : '';
+
+  const entry: LeaderboardEntry = {
+    id: affiliateId,
+    displayName: rawName.slice(0, 100) || 'Skill Flix Partner',
+    avatarUrl: safeAvatar,
+    verifiedEarningsInr: Math.round(verifiedEarningsInr),
+    updatedAt: new Date().toISOString(),
+  };
+
+  await setDoc(ref, entry);
+}
+
+/**
+ * Backfills or refreshes all public zero-PII leaderboard entries from existing
+ * verified commissions (admin-only).
+ */
+export async function adminSyncAllLeaderboardEntries(): Promise<number> {
+  if (!isFirebaseConfigured || !db) return 0;
+  assertAdmin();
+
+  const [comSnap, existingSnap] = await Promise.all([
+    getDocs(query(collection(db, 'commissions'), limit(1000))),
+    getDocs(query(collection(db, 'leaderboard'), limit(300))),
+  ]);
+
+  const affiliateIds = new Set<string>();
+  for (const d of comSnap.docs) {
+    const c = d.data() as Commission;
+    if (c.affiliateId) affiliateIds.add(c.affiliateId);
+  }
+  for (const d of existingSnap.docs) {
+    affiliateIds.add(d.id);
+  }
+
+  let synced = 0;
+  for (const aid of affiliateIds) {
+    await syncLeaderboardEntryForAffiliate(aid);
+    synced += 1;
+  }
+  return synced;
 }

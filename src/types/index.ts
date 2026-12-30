@@ -64,6 +64,7 @@ export interface UserProfile {
   displayName: string;
   email: string;
   phone: string;
+  state?: string;
   bio: string;
   avatarUrl?: string;
   role: UserRole;
@@ -149,6 +150,7 @@ export interface Affiliate {
 export interface ReferralCodeRecord {
   code: string;
   affiliateId: string;
+  affiliateName?: string;
   status: AffiliateStatus;
   createdAt: string;
 }
@@ -293,6 +295,14 @@ export interface IncomeSource {
   pairedCourseSlug: string;
   pairedCourseTitle: string;
   steps: string[];
+}
+
+export interface LeaderboardEntry {
+  id: string;
+  displayName: string;
+  avatarUrl: string;
+  verifiedEarningsInr: number;
+  updatedAt: string;
 }
 
 export interface ToastItem {

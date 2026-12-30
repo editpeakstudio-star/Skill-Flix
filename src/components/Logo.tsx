@@ -4,6 +4,7 @@ interface LogoProps {
   variant?: 'dark' | 'light';
   size?: 'sm' | 'md' | 'lg';
   showTagline?: boolean;
+  hideIconOnMobile?: boolean;
   className?: string;
 }
 
@@ -11,17 +12,18 @@ export const Logo: React.FC<LogoProps> = ({
   variant = 'dark',
   size = 'md',
   showTagline = false,
+  hideIconOnMobile = false,
   className = '',
 }) => {
   const iconSize = size === 'sm' ? 'h-8 w-8' : size === 'lg' ? 'h-11 w-11' : 'h-9 w-9';
-  const textSize = size === 'sm' ? 'text-base' : size === 'lg' ? 'text-2xl' : 'text-[1.22rem]';
+  const textSize = size === 'sm' ? 'text-base' : size === 'lg' ? 'text-2xl' : hideIconOnMobile ? 'text-[1.08rem] min-[375px]:text-[1.22rem]' : 'text-[1.22rem]';
   const primaryText = variant === 'dark' ? 'text-white' : 'text-[#0E0A1F]';
   const flixClass = variant === 'dark' ? 'text-brand-light-gradient' : 'text-brand-gradient';
   const taglineColor = variant === 'dark' ? 'text-purple-200/80' : 'text-slate-500';
 
   return (
     <span className={`inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 select-none ${className}`}>
-      <svg className={`${iconSize} shrink-0 drop-shadow-[0_4px_12px_rgba(168,85,247,0.5)]`} viewBox="0 0 44 44" fill="none" aria-hidden="true">
+      <svg className={`${iconSize} ${hideIconOnMobile ? 'hidden lg:block' : ''} shrink-0 drop-shadow-[0_4px_12px_rgba(168,85,247,0.5)]`} viewBox="0 0 44 44" fill="none" aria-hidden="true">
         <defs>
           <linearGradient id="sf-play-outer" x1="6" y1="5" x2="38" y2="39" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#D8B4FE" />

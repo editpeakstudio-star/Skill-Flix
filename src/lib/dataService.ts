@@ -285,19 +285,26 @@ export async function registerWithEmail(
   displayName: string,
   email: string,
   password: string,
-  phone = ''
+  phone = '',
+  state = ''
 ): Promise<UserProfile> {
+  const safeName = displayName.trim().slice(0, 100);
+  const safeEmail = email.trim().slice(0, 160);
+  const safePhone = phone.trim().slice(0, 30);
+  const safeState = state.trim().slice(0, 80);
+
   if (!isFirebaseConfigured || !auth || !db) {
     const users = readLocal<UserProfile[]>(STORAGE_KEYS.users, INITIAL_USERS);
-    const exists = users.some((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+    const exists = users.some((u) => u.email.toLowerCase() === safeEmail.toLowerCase());
     if (exists) {
       throw new Error('An account with this email already exists.');
     }
     const newUser: UserProfile = {
       uid: uid('usr'),
-      displayName: displayName.trim(),
-      email: email.trim().toLowerCase(),
-      phone: phone.trim(),
+      displayName: safeName,
+      email: safeEmail.toLowerCase(),
+      phone: safePhone,
+      state: safeState,
       bio: '',
       role: 'student',
       status: 'active',
@@ -312,14 +319,15 @@ export async function registerWithEmail(
     return newUser;
   }
 
-  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-  await fbUpdateProfile(cred.user, { displayName: displayName.trim() });
+  const cred = await createUserWithEmailAndPassword(auth, safeEmail, password);
+  await fbUpdateProfile(cred.user, { displayName: safeName });
 
   const newUser: UserProfile = {
     uid: cred.user.uid,
-    displayName: displayName.trim(),
-    email: cred.user.email || email.trim(),
-    phone: phone.trim(),
+    displayName: safeName,
+    email: cred.user.email || safeEmail,
+    phone: safePhone,
+    state: safeState,
     bio: '',
     role: 'student',
     status: 'active',
