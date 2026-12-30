@@ -4,11 +4,13 @@ import {
   BarChart3,
   BookOpen,
   CreditCard,
+  Database,
   Download,
   ExternalLink,
   Eye,
   EyeOff,
   FolderTree,
+  Handshake,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -38,8 +40,8 @@ import {
 } from 'recharts';
 import { useApp } from '../../context/AppContext';
 import { formatMoney } from '../../lib/dataService';
-import { configuredProjectId } from '../../lib/firebase';
-import type { AdminTab, Course, OrderStatus, UserRole } from '../../types';
+import { configuredProjectId, isAuthorizedAdminEmail } from '../../lib/firebase';
+import type { AdminTab, Category, Course, OrderStatus, UserRole } from '../../types';
 import { Logo } from '../../components/Logo';
 import { AdminCourseModal } from './AdminCourseModal';
 
@@ -49,10 +51,11 @@ const NAV_ITEMS: { id: AdminTab; label: string; icon: React.ComponentType<{ clas
   { id: 'courses', label: 'Courses', icon: BookOpen },
   { id: 'categories', label: 'Categories', icon: FolderTree },
   { id: 'users', label: 'Users', icon: Users },
+  { id: 'affiliates', label: 'Affiliates', icon: Handshake },
   { id: 'orders', label: 'Orders', icon: ShoppingBag },
   { id: 'payments', label: 'Sales & Payments', icon: CreditCard },
   { id: 'messages', label: 'Inquiries', icon: MessageSquare },
-  { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'settings', label: 'Website Content', icon: Settings },
 ];
 
 function downloadCsv(filename: string, rows: Record<string, string | number>[]) {
@@ -87,12 +90,15 @@ export const AdminDashboardPage: React.FC = () => {
     toggleCoursePublish,
     deleteCourse,
     createCategory,
+    updateCategory,
     deleteCategory,
     updateOrderStatus,
     updateUserRole,
     updateUserStatus,
+    updateAffiliateEarnings,
     toggleMessageStatus,
     updateSettings,
+    seedStarterCatalog,
     logout,
     notify,
   } = useApp();
@@ -132,12 +138,16 @@ export const AdminDashboardPage: React.FC = () => {
 
   const [newCatName, setNewCatName] = useState('');
   const [newCatDesc, setNewCatDesc] = useState('');
+  const [newCatTopics, setNewCatTopics] = useState('');
+  const [editingCat, setEditingCat] = useState<Category | null>(null);
+  const [seeding, setSeeding] = useState(false);
 
   const [userSearch, setUserSearch] = useState('');
   const [userRoleFilter, setUserRoleFilter] = useState<'all' | UserRole>('all');
 
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | OrderStatus>('all');
+  const [affiliateDrafts, setAffiliateDrafts] = useState<Record<string, string>>({});
 
   // Settings form state
   const [settingsDraft, setSettingsDraft] = useState(settings);
@@ -156,6 +166,22 @@ export const AdminDashboardPage: React.FC = () => {
     [paidOrders]
   );
   const publishedCount = useMemo(() => courses.filter((c) => c.published).length, [courses]);
+  const totalStudents = useMemo(() => users.filter((u) => u.role === 'student').length, [users]);
+  const affiliatePartners = useMemo(
+    () => users.filter((u) => Boolean(u.referralCode)),
+    [users]
+  );
+  const totalAffiliateEarningsInr = useMemo(
+    () => affiliatePartners.reduce((sum, u) => sum + (u.referralEarningsInr || 0), 0),
+    [affiliatePartners]
+  );
+  const recentRegistrations = useMemo(
+    () =>
+      [...users]
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 6),
+    [users]
+  );
   const avgOrderInr = paidOrders.length ? Math.round(totalRevenueInr / paidOrders.length) : 0;
   const unreadMessages = useMemo(() => messages.filter((m) => m.status === 'new').length, [messages]);
 
@@ -231,14 +257,24 @@ export const AdminDashboardPage: React.FC = () => {
     });
   }, [orders, orderSearch, orderStatusFilter]);
 
-  const chartColors = ['#FF2E54', '#FF6B35', '#6366F1', '#10B981', '#F59E0B', '#EC4899'];
+  const chartColors = ['#7B1FFE', '#9333EA', '#6366F1', '#10B981', '#F59E0B', '#A855F7'];
 
-  const handleAddCategory = async (e: React.FormEvent) => {
+  const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCatName.trim()) return;
-    await createCategory(newCatName, newCatDesc);
+    const topicsList = newCatTopics
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+    if (editingCat) {
+      await updateCategory(editingCat.id, newCatName, newCatDesc, topicsList);
+      setEditingCat(null);
+    } else {
+      await createCategory(newCatName, newCatDesc, topicsList);
+    }
     setNewCatName('');
     setNewCatDesc('');
+    setNewCatTopics('');
   };
 
   const handleExportOrders = () => {
@@ -316,7 +352,7 @@ export const AdminDashboardPage: React.FC = () => {
                 {item.id === 'messages' && unreadMessages > 0 && (
                   <span
                     className={`font-mono text-xs tabular-nums ${
-                      active ? 'text-white' : 'text-[#FF2E54]'
+                      active ? 'text-white' : 'text-[#7B1FFE]'
                     }`}
                   >
                     {unreadMessages}
@@ -402,12 +438,12 @@ export const AdminDashboardPage: React.FC = () => {
           {/* ---- OVERVIEW TAB ---- */}
           {activeTab === 'overview' && (
             <>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
                 {[
                   {
-                    label: 'Total Revenue',
-                    value: formatMoney(totalRevenueInr, totalRevenueUsd, currency),
-                    sub: `${paidOrders.length} paid orders`,
+                    label: 'Registered Students',
+                    value: `${totalStudents}`,
+                    sub: `${users.length} total accounts`,
                   },
                   {
                     label: 'Published Courses',
@@ -415,14 +451,19 @@ export const AdminDashboardPage: React.FC = () => {
                     sub: `${categories.length} categories`,
                   },
                   {
-                    label: 'Registered Users',
-                    value: `${users.length}`,
-                    sub: `${users.filter((u) => u.status === 'active').length} active accounts`,
+                    label: 'Course Purchases',
+                    value: `${paidOrders.length}`,
+                    sub: `${orders.length} total orders`,
                   },
                   {
-                    label: 'Open Inquiries',
-                    value: `${unreadMessages}`,
-                    sub: `${messages.length} total messages`,
+                    label: 'Affiliate Partners',
+                    value: `${affiliatePartners.length}`,
+                    sub: `₹${totalAffiliateEarningsInr.toLocaleString('en-IN')} credited`,
+                  },
+                  {
+                    label: 'Total Revenue',
+                    value: formatMoney(totalRevenueInr, totalRevenueUsd, currency),
+                    sub: `${unreadMessages} open inquiries`,
                   },
                 ].map((kpi) => (
                   <div key={kpi.label} className={`${cardSurface} p-5`}>
@@ -448,8 +489,8 @@ export const AdminDashboardPage: React.FC = () => {
                       <AreaChart data={revenueTimeline}>
                         <defs>
                           <linearGradient id="sfRevFill" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#FF2E54" stopOpacity={0.35} />
-                            <stop offset="95%" stopColor="#FF2E54" stopOpacity={0} />
+                            <stop offset="5%" stopColor="#7B1FFE" stopOpacity={0.35} />
+                            <stop offset="95%" stopColor="#7B1FFE" stopOpacity={0} />
                           </linearGradient>
                         </defs>
                         <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.16)" />
@@ -466,7 +507,7 @@ export const AdminDashboardPage: React.FC = () => {
                         <Area
                           type="monotone"
                           dataKey="revenue"
-                          stroke="#FF2E54"
+                          stroke="#7B1FFE"
                           strokeWidth={2}
                           fill="url(#sfRevFill)"
                         />
@@ -518,7 +559,7 @@ export const AdminDashboardPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setActiveTab('orders')}
-                    className="text-xs font-semibold text-[#FF6B35] hover:underline"
+                    className="text-xs font-semibold text-[#7B1FFE] dark:text-[#C084FC] hover:underline"
                   >
                     Manage All Orders →
                   </button>
@@ -560,6 +601,58 @@ export const AdminDashboardPage: React.FC = () => {
                           </td>
                         </tr>
                       ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Recent Registrations */}
+              <div className={`${cardSurface} overflow-hidden`}>
+                <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/[0.08] px-6 py-4">
+                  <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                    Recent Registrations
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('users')}
+                    className="text-xs font-semibold text-[#7B1FFE] dark:text-[#C084FC] hover:underline"
+                  >
+                    Manage Users →
+                  </button>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-slate-200 dark:border-white/[0.07] text-xs text-slate-500">
+                      <tr>
+                        <th className="px-6 py-3 font-medium">Name</th>
+                        <th className="px-6 py-3 font-medium">Email</th>
+                        <th className="px-6 py-3 font-medium">Referral Code</th>
+                        <th className="px-6 py-3 font-medium">Joined</th>
+                        <th className="px-6 py-3 font-medium">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                      {recentRegistrations.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="px-6 py-6 text-center text-xs text-slate-500">
+                            No registrations yet in Firestore.
+                          </td>
+                        </tr>
+                      ) : (
+                        recentRegistrations.map((u) => (
+                          <tr key={u.uid} className="hover:bg-slate-50 dark:hover:bg-white/[0.02]">
+                            <td className="px-6 py-3 font-medium">{u.displayName}</td>
+                            <td className="px-6 py-3 text-slate-500">{u.email}</td>
+                            <td className="px-6 py-3 font-mono text-xs">{u.referralCode}</td>
+                            <td className="px-6 py-3 text-xs text-slate-500 tabular-nums">
+                              {new Date(u.createdAt).toLocaleDateString()}
+                            </td>
+                            <td className="px-6 py-3 capitalize text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                              {u.status}
+                            </td>
+                          </tr>
+                        ))
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -646,7 +739,7 @@ export const AdminDashboardPage: React.FC = () => {
                       value={courseSearch}
                       onChange={(e) => setCourseSearch(e.target.value)}
                       placeholder="Search courses..."
-                      className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121829] py-2 pl-9 pr-3 text-sm focus:border-[#FF6B35] focus:outline-none"
+                      className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121829] py-2 pl-9 pr-3 text-sm focus:border-[#7B1FFE] focus:outline-none"
                     />
                   </div>
                   <select
@@ -761,8 +854,26 @@ export const AdminDashboardPage: React.FC = () => {
           {/* ---- CATEGORIES TAB ---- */}
           {activeTab === 'categories' && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-              <form onSubmit={handleAddCategory} className={`${cardSurface} p-6 space-y-4 lg:col-span-4 self-start`}>
-                <h2 className="font-display text-base font-bold">Add Category</h2>
+              <form onSubmit={handleSaveCategory} className={`${cardSurface} p-6 space-y-4 lg:col-span-4 self-start`}>
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display text-base font-bold">
+                    {editingCat ? `Edit: ${editingCat.name}` : 'Add Category'}
+                  </h2>
+                  {editingCat && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCat(null);
+                        setNewCatName('');
+                        setNewCatDesc('');
+                        setNewCatTopics('');
+                      }}
+                      className="text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-500">Category Name</label>
                   <input
@@ -770,16 +881,28 @@ export const AdminDashboardPage: React.FC = () => {
                     required
                     value={newCatName}
                     onChange={(e) => setNewCatName(e.target.value)}
-                    placeholder="e.g. Web Development"
+                    placeholder="e.g. Editing"
                     className="mt-1 w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#070912] px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-500">Description</label>
                   <textarea
-                    rows={3}
+                    rows={2}
                     value={newCatDesc}
                     onChange={(e) => setNewCatDesc(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#070912] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-500">
+                    Topics / Sub-Skills (comma-separated)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={newCatTopics}
+                    onChange={(e) => setNewCatTopics(e.target.value)}
+                    placeholder="Video Editing, CapCut, Premiere Pro, After Effects"
                     className="mt-1 w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#070912] px-3 py-2 text-sm"
                   />
                 </div>
@@ -787,42 +910,72 @@ export const AdminDashboardPage: React.FC = () => {
                   type="submit"
                   className="w-full rounded-lg bg-brand-gradient py-2 text-sm font-semibold text-white"
                 >
-                  Create Category
+                  {editingCat ? 'Update Category' : 'Create Category'}
                 </button>
               </form>
 
               <div className={`${cardSurface} overflow-hidden lg:col-span-8`}>
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-200 dark:border-white/[0.08] text-xs text-slate-500">
-                    <tr>
-                      <th className="px-5 py-3 font-medium">Name</th>
-                      <th className="px-5 py-3 font-medium">Slug</th>
-                      <th className="px-5 py-3 font-medium">Courses</th>
-                      <th className="px-5 py-3 text-right font-medium">Delete</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
-                    {categories.map((cat) => (
-                      <tr key={cat.id}>
-                        <td className="px-5 py-3.5 font-semibold">{cat.name}</td>
-                        <td className="px-5 py-3.5 font-mono text-xs text-slate-500">{cat.slug}</td>
-                        <td className="px-5 py-3.5 font-mono text-xs tabular-nums">
-                          {courses.filter((c) => c.categoryId === cat.id).length}
-                        </td>
-                        <td className="px-5 py-3.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => deleteCategory(cat.id)}
-                            aria-label={`Delete ${cat.name}`}
-                            className="rounded-md p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </td>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-slate-200 dark:border-white/[0.08] text-xs text-slate-500">
+                      <tr>
+                        <th className="px-5 py-3 font-medium">Category & Topics</th>
+                        <th className="px-5 py-3 font-medium">Courses</th>
+                        <th className="px-5 py-3 text-right font-medium">Actions</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                      {categories.map((cat) => (
+                        <tr key={cat.id}>
+                          <td className="px-5 py-3.5">
+                            <p className="font-semibold">{cat.name}</p>
+                            <p className="mt-0.5 text-xs text-slate-500">{cat.description}</p>
+                            {cat.topics && cat.topics.length > 0 && (
+                              <div className="mt-2 flex flex-wrap gap-1">
+                                {cat.topics.map((t) => (
+                                  <span
+                                    key={t}
+                                    className="rounded-full bg-[#7B1FFE]/10 px-2 py-0.5 text-[11px] font-medium text-[#6D28D9] dark:text-purple-300"
+                                  >
+                                    {t}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-5 py-3.5 font-mono text-xs tabular-nums align-top">
+                            {courses.filter((c) => c.categoryId === cat.id).length}
+                          </td>
+                          <td className="px-5 py-3.5 text-right align-top">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCat(cat);
+                                  setNewCatName(cat.name);
+                                  setNewCatDesc(cat.description);
+                                  setNewCatTopics((cat.topics || []).join(', '));
+                                }}
+                                aria-label={`Edit ${cat.name}`}
+                                className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteCategory(cat.id)}
+                                aria-label={`Delete ${cat.name}`}
+                                className="rounded-md p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           )}
@@ -871,23 +1024,29 @@ export const AdminDashboardPage: React.FC = () => {
                             {u.enrolledCourseIds.length}
                           </td>
                           <td className="px-5 py-3.5">
-                            <select
-                              value={u.role}
-                              onChange={(e) => updateUserRole(u.uid, e.target.value as UserRole)}
-                              className="rounded-md border border-slate-200 dark:border-white/10 bg-transparent px-2 py-1 text-xs"
-                            >
-                              <option value="student">Student</option>
-                              <option value="instructor">Instructor</option>
-                              <option value="admin">Admin</option>
-                            </select>
+                            {isAuthorizedAdminEmail(u.email) ? (
+                              <span className="text-xs font-semibold text-[#7B1FFE] dark:text-purple-300">
+                                Verified Admin
+                              </span>
+                            ) : (
+                              <select
+                                value={u.role}
+                                onChange={(e) => updateUserRole(u.uid, e.target.value as UserRole)}
+                                className="rounded-md border border-slate-200 dark:border-white/10 bg-transparent px-2 py-1 text-xs"
+                              >
+                                <option value="student">Student</option>
+                                <option value="instructor">Instructor</option>
+                              </select>
+                            )}
                           </td>
                           <td className="px-5 py-3.5">
                             <button
                               type="button"
+                              disabled={isAuthorizedAdminEmail(u.email)}
                               onClick={() =>
                                 updateUserStatus(u.uid, u.status === 'active' ? 'suspended' : 'active')
                               }
-                              className={`text-xs font-semibold capitalize ${
+                              className={`text-xs font-semibold capitalize disabled:opacity-50 ${
                                 u.status === 'active'
                                   ? 'text-emerald-600 dark:text-emerald-400'
                                   : 'text-rose-500'
@@ -898,6 +1057,92 @@ export const AdminDashboardPage: React.FC = () => {
                           </td>
                         </tr>
                       ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ---- AFFILIATES TAB ---- */}
+          {activeTab === 'affiliates' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div className={`${cardSurface} p-5`}>
+                  <p className="text-xs text-slate-500">Total Affiliate Partners</p>
+                  <p className="mt-2 font-display text-2xl font-bold tabular-nums">
+                    {affiliatePartners.length}
+                  </p>
+                </div>
+                <div className={`${cardSurface} p-5`}>
+                  <p className="text-xs text-slate-500">Total Affiliate Earnings Credited</p>
+                  <p className="mt-2 font-display text-2xl font-bold tabular-nums">
+                    ₹{totalAffiliateEarningsInr.toLocaleString('en-IN')}
+                  </p>
+                </div>
+                <div className={`${cardSurface} p-5`}>
+                  <p className="text-xs text-slate-500">Active Earners</p>
+                  <p className="mt-2 font-display text-2xl font-bold tabular-nums">
+                    {affiliatePartners.filter((u) => (u.referralEarningsInr || 0) > 0).length}
+                  </p>
+                </div>
+              </div>
+
+              <div className={`${cardSurface} overflow-hidden`}>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-slate-200 dark:border-white/[0.08] text-xs text-slate-500">
+                      <tr>
+                        <th className="px-5 py-3 font-medium">Partner</th>
+                        <th className="px-5 py-3 font-medium">Email</th>
+                        <th className="px-5 py-3 font-medium">Referral Code</th>
+                        <th className="px-5 py-3 font-medium">Earnings (INR)</th>
+                        <th className="px-5 py-3 text-right font-medium">Update</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                      {affiliatePartners.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="px-5 py-8 text-center text-xs text-slate-500">
+                            No affiliate partners registered yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        affiliatePartners.map((p) => {
+                          const draftVal =
+                            affiliateDrafts[p.uid] ?? String(p.referralEarningsInr || 0);
+                          return (
+                            <tr key={p.uid}>
+                              <td className="px-5 py-3.5 font-semibold">{p.displayName}</td>
+                              <td className="px-5 py-3.5 text-slate-500">{p.email}</td>
+                              <td className="px-5 py-3.5 font-mono text-xs">{p.referralCode}</td>
+                              <td className="px-5 py-3.5">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={draftVal}
+                                  onChange={(e) =>
+                                    setAffiliateDrafts((prev) => ({
+                                      ...prev,
+                                      [p.uid]: e.target.value,
+                                    }))
+                                  }
+                                  className="w-32 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#070912] px-2.5 py-1.5 text-xs font-mono tabular-nums"
+                                />
+                              </td>
+                              <td className="px-5 py-3.5 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => updateAffiliateEarnings(p.uid, Number(draftVal))}
+                                  className="rounded-md bg-brand-gradient px-3 py-1.5 text-xs font-semibold text-white"
+                                >
+                                  Save
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -1154,24 +1399,52 @@ export const AdminDashboardPage: React.FC = () => {
                 </button>
               </form>
 
-              <div className={`${cardSurface} space-y-4 p-6 xl:col-span-5 self-start`}>
-                <h2 className="font-display text-lg font-bold">Firebase Connection</h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400">
-                  {isFirebaseLive
-                    ? `Connected to Firebase project: ${configuredProjectId}.`
-                    : 'Running in local preview store. To connect your existing Skill Flix Academy Firebase project without creating or overwriting anything, add your VITE_FIREBASE_* environment variables and review firestore.rules.'}
-                </p>
-                <div className="rounded-lg bg-slate-100 dark:bg-[#070912] p-4 font-mono text-xs leading-relaxed text-slate-700 dark:text-slate-300 space-y-1">
-                  <p>VITE_FIREBASE_API_KEY</p>
-                  <p>VITE_FIREBASE_AUTH_DOMAIN</p>
-                  <p>VITE_FIREBASE_PROJECT_ID</p>
-                  <p>VITE_FIREBASE_STORAGE_BUCKET</p>
-                  <p>VITE_FIREBASE_MESSAGING_SENDER_ID</p>
-                  <p>VITE_FIREBASE_APP_ID</p>
+              <div className={`${cardSurface} space-y-5 p-6 xl:col-span-5 self-start`}>
+                <div>
+                  <h2 className="font-display text-lg font-bold">Firebase Connection</h2>
+                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                    {isFirebaseLive
+                      ? `Live & connected to Firebase project "${configuredProjectId}". Admin writes are strictly enforced by Firestore Security Rules for verified Google Sign-In sessions.`
+                      : 'Firebase is not configured.'}
+                  </p>
                 </div>
-                <p className="text-xs text-slate-500">
-                  See <code className="font-mono text-slate-700 dark:text-slate-200">FIREBASE_SETUP.md</code> in the repository root for complete non-destructive setup instructions.
-                </p>
+
+                <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-4 text-xs text-emerald-700 dark:text-emerald-300 space-y-1">
+                  <p className="font-semibold">Authorized Admin Accounts (Google Sign-In Only)</p>
+                  <p className="font-mono">editpeakstudio@gmail.com</p>
+                  <p className="font-mono">ravi.editco8@gmail.com</p>
+                </div>
+
+                <div className="border-t border-slate-200 dark:border-white/[0.08] pt-4 space-y-3">
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                    <Database className="h-4 w-4 text-[#7B1FFE]" aria-hidden="true" />
+                    Non-Destructive Starter Setup
+                  </p>
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    If your Firestore database is empty, click below to add the three main categories (Editing, Content Creation, Founder Mentorship) and starter courses without overwriting any existing documents.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={seeding}
+                    onClick={async () => {
+                      setSeeding(true);
+                      try {
+                        await seedStarterCatalog();
+                      } catch (err) {
+                        notify(
+                          'Initialization failed',
+                          err instanceof Error ? err.message : 'Unable to write starter catalog.',
+                          'error'
+                        );
+                      } finally {
+                        setSeeding(false);
+                      }
+                    }}
+                    className="w-full rounded-lg border border-[#7B1FFE]/40 bg-[#7B1FFE]/10 py-2.5 text-xs font-semibold text-[#6D28D9] dark:text-purple-200 hover:bg-[#7B1FFE]/20 disabled:opacity-60"
+                  >
+                    {seeding ? 'Initializing missing items...' : 'Initialize Missing Categories & Courses'}
+                  </button>
+                </div>
               </div>
             </div>
           )}

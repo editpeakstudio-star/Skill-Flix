@@ -33,69 +33,71 @@ export const RegisterPage: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-[calc(100vh-64px)] items-center justify-center bg-[#070912] px-5 py-14">
-      <div className="w-full max-w-md rounded-2xl border border-white/[0.1] bg-[#121829] p-7 sm:p-8">
+    <div className="flex min-h-[calc(100vh-68px)] items-center justify-center bg-hero-royal px-5 py-14">
+      <div className="w-full max-w-md rounded-3xl border border-white/20 bg-white/95 p-7 shadow-[0_24px_70px_-15px_rgba(16,4,46,0.55)] backdrop-blur-xl sm:p-8">
         <div className="text-center">
-          <Logo variant="dark" size="md" />
-          <h1 className="mt-5 font-display text-2xl font-bold text-white">Create Your Account</h1>
-          <p className="mt-1 text-sm text-slate-400">Start learning digital skills with lifetime access.</p>
+          <div className="inline-block">
+            <Logo variant="light" size="md" showTagline />
+          </div>
+          <h1 className="mt-5 font-display text-2xl font-bold text-[#0E0A1F]">Create Your Account</h1>
+          <p className="mt-1 text-sm text-slate-600">Start learning digital skills with lifetime access.</p>
         </div>
 
         {error && (
-          <div className="mt-5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
+          <div className="mt-5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label className="block text-xs font-medium text-slate-300">Full Name</label>
+            <label className="block text-xs font-semibold text-slate-700">Full Name</label>
             <input
               type="text"
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Priya Sharma"
-              className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#070912] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-[#FF6B35] focus:outline-none"
+              className="mt-1.5 w-full rounded-2xl border border-purple-200 bg-[#FBF9FF] px-4 py-2.5 text-sm text-[#0E0A1F] placeholder:text-slate-400 focus:border-[#7B1FFE] focus:outline-none"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-300">Email Address</label>
+            <label className="block text-xs font-semibold text-slate-700">Email Address</label>
             <input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#070912] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-[#FF6B35] focus:outline-none"
+              className="mt-1.5 w-full rounded-2xl border border-purple-200 bg-[#FBF9FF] px-4 py-2.5 text-sm text-[#0E0A1F] placeholder:text-slate-400 focus:border-[#7B1FFE] focus:outline-none"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-300">Phone Number (optional)</label>
+            <label className="block text-xs font-semibold text-slate-700">Phone Number (optional)</label>
             <input
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+91 98XXXXXXXX"
-              className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#070912] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-[#FF6B35] focus:outline-none"
+              className="mt-1.5 w-full rounded-2xl border border-purple-200 bg-[#FBF9FF] px-4 py-2.5 text-sm text-[#0E0A1F] placeholder:text-slate-400 focus:border-[#7B1FFE] focus:outline-none"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-300">Password</label>
+            <label className="block text-xs font-semibold text-slate-700">Password</label>
             <input
               type="password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="At least 6 characters"
-              className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#070912] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-[#FF6B35] focus:outline-none"
+              className="mt-1.5 w-full rounded-2xl border border-purple-200 bg-[#FBF9FF] px-4 py-2.5 text-sm text-[#0E0A1F] placeholder:text-slate-400 focus:border-[#7B1FFE] focus:outline-none"
             />
           </div>
 
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-lg bg-brand-gradient py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+            className="w-full rounded-full bg-brand-gradient py-3 text-sm font-bold text-white shadow-violet-glow transition-transform hover:-translate-y-0.5 disabled:opacity-60"
           >
             {submitting ? 'Creating Account...' : 'Create Account'}
           </button>
@@ -112,15 +114,15 @@ export const RegisterPage: React.FC = () => {
                 setError(err instanceof Error ? err.message : 'Google Sign-In failed.');
               }
             }}
-            className="mt-3 w-full rounded-lg border border-white/15 bg-white/[0.04] py-2.5 text-sm font-medium text-white hover:bg-white/[0.08]"
+            className="mt-3 w-full rounded-full border border-purple-200 bg-white py-2.5 text-sm font-semibold text-[#2A0A6D] hover:bg-purple-50"
           >
             Sign up with Google
           </button>
         )}
 
-        <p className="mt-6 text-center text-xs text-slate-400">
+        <p className="mt-6 text-center text-xs text-slate-600">
           Already registered?{' '}
-          <Link to="/login" className="font-semibold text-white hover:text-[#FF6B35]">
+          <Link to="/login" className="font-bold text-[#7B1FFE] hover:underline">
             Sign In
           </Link>
         </p>

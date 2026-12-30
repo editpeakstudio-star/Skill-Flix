@@ -2,19 +2,20 @@
   "entities": {
     "Course": {
       "title": "Course",
-      "description": "Digital skills course package published on SKILL FLIX.",
+      "description": "Digital skills course package published on SKILL FLIX PRO.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "slug": { "type": "string", "maxLength": 140 },
         "title": { "type": "string", "maxLength": 120 },
         "subtitle": { "type": "string", "maxLength": 240 },
-        "description": { "type": "string", "maxLength": 2000 },
+        "description": { "type": "string", "maxLength": 3000 },
         "categoryId": { "type": "string", "maxLength": 128 },
         "categoryName": { "type": "string", "maxLength": 80 },
         "priceInr": { "type": "number" },
         "originalPriceInr": { "type": "number" },
         "priceUsd": { "type": "number" },
+        "originalPriceUsd": { "type": "number" },
         "videoCount": { "type": "number" },
         "durationHours": { "type": "number" },
         "rating": { "type": "number" },
@@ -23,7 +24,9 @@
         "incomeTrack": { "type": "string", "maxLength": 120 },
         "instructorName": { "type": "string", "maxLength": 100 },
         "instructorRole": { "type": "string", "maxLength": 120 },
-        "thumbnailUrl": { "type": "string", "maxLength": 500 },
+        "thumbnailUrl": { "type": "string", "maxLength": 1000 },
+        "highlights": { "type": "array" },
+        "modules": { "type": "array" },
         "published": { "type": "boolean" },
         "featured": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -33,20 +36,21 @@
     },
     "Category": {
       "title": "Category",
-      "description": "Course category taxonomy managed in Admin Panel.",
+      "description": "Main course category (Editing, Content Creation, Founder Mentorship) with sub-topics.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "name": { "type": "string", "maxLength": 80 },
         "slug": { "type": "string", "maxLength": 100 },
-        "description": { "type": "string", "maxLength": 300 },
+        "description": { "type": "string", "maxLength": 400 },
+        "topics": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "name", "slug"]
     },
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Registered learner or staff account profile. PII is restricted to owner and admins.",
+      "description": "Registered student or affiliate profile. PII is restricted to owner and verified Google admins.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
@@ -54,28 +58,32 @@
         "email": { "type": "string", "format": "email", "maxLength": 160 },
         "phone": { "type": "string", "maxLength": 30 },
         "bio": { "type": "string", "maxLength": 500 },
+        "avatarUrl": { "type": "string", "maxLength": 1000 },
         "role": { "type": "string", "enum": ["student", "instructor", "admin"] },
         "status": { "type": "string", "enum": ["active", "suspended"] },
         "enrolledCourseIds": { "type": "array" },
         "completedLessonIds": { "type": "array" },
         "referralCode": { "type": "string", "maxLength": 40 },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "referralEarningsInr": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "displayName", "email", "role", "status"]
     },
     "Order": {
       "title": "Order",
-      "description": "Course enrollment order linking a learner to a course package.",
+      "description": "Course purchase order scoped to purchasing student or verified Google admins.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "orderNumber": { "type": "string", "maxLength": 40 },
         "userId": { "type": "string", "maxLength": 128 },
-        "userName": { "type": "string", "maxLength": 100 },
+        "userName": { "type": "string", "maxLength": 120 },
         "userEmail": { "type": "string", "format": "email", "maxLength": 160 },
         "courseId": { "type": "string", "maxLength": 128 },
-        "courseTitle": { "type": "string", "maxLength": 120 },
+        "courseTitle": { "type": "string", "maxLength": 140 },
         "amountInr": { "type": "number" },
+        "amountUsd": { "type": "number" },
         "currency": { "type": "string", "enum": ["INR", "USD"] },
         "paymentMethod": { "type": "string", "enum": ["UPI", "Card", "NetBanking", "Wallet"] },
         "status": { "type": "string", "enum": ["paid", "pending", "refunded", "failed"] },
@@ -85,7 +93,7 @@
     },
     "ContactMessage": {
       "title": "ContactMessage",
-      "description": "Public inquiry message submitted through the Contact page.",
+      "description": "Public inquiry message submitted via the Contact page.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
@@ -101,61 +109,46 @@
     },
     "PlatformSettings": {
       "title": "PlatformSettings",
-      "description": "Global storefront configuration editable only by admins.",
+      "description": "Global website content and configuration editable only by verified Google admins.",
       "type": "object",
       "properties": {
-        "siteName": { "type": "string", "maxLength": 60 },
-        "tagline": { "type": "string", "maxLength": 200 },
+        "siteName": { "type": "string", "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 240 },
         "supportEmail": { "type": "string", "format": "email", "maxLength": 160 },
-        "whatsappNumber": { "type": "string", "maxLength": 30 },
-        "officeAddress": { "type": "string", "maxLength": 240 },
+        "whatsappNumber": { "type": "string", "maxLength": 40 },
+        "officeAddress": { "type": "string", "maxLength": 300 },
         "defaultCurrency": { "type": "string", "enum": ["INR", "USD"] },
         "taxPercent": { "type": "number" },
-        "announcementBanner": { "type": "string", "maxLength": 220 },
+        "announcementBanner": { "type": "string", "maxLength": 300 },
         "maintenanceMode": { "type": "boolean" }
       },
       "required": ["siteName", "supportEmail", "defaultCurrency"]
-    },
-    "AdminMarker": {
-      "title": "AdminMarker",
-      "description": "Trusted UID allowlist document granting administrative privileges.",
-      "type": "object",
-      "properties": {
-        "uid": { "type": "string", "maxLength": 128 },
-        "email": { "type": "string", "format": "email", "maxLength": 160 },
-        "grantedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["uid"]
     }
   },
   "firestore": {
-    "/admins/{adminId}": {
-      "schema": { "$ref": "#/entities/AdminMarker" },
-      "description": "Authoritative admin UID registry checked by isAdmin() in Firestore rules."
-    },
     "/courses/{courseId}": {
       "schema": { "$ref": "#/entities/Course" },
-      "description": "Course packages publicly readable when published, managed by admins."
+      "description": "Course packages publicly readable when published, managed by verified Google admins."
     },
     "/categories/{categoryId}": {
       "schema": { "$ref": "#/entities/Category" },
-      "description": "Course categories publicly readable and managed by admins."
+      "description": "Three main course categories (Editing, Content Creation, Founder Mentorship) and topics."
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Private learner profile documents restricted to owner or admins."
+      "description": "Private student and affiliate profiles restricted to owner or verified Google admins."
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
-      "description": "Course purchase orders scoped to the purchasing user or admins."
+      "description": "Course purchase orders scoped to purchasing student or verified Google admins."
     },
     "/contactMessages/{messageId}": {
       "schema": { "$ref": "#/entities/ContactMessage" },
-      "description": "Contact inquiries creatable by visitors and readable/resolvable by admins."
+      "description": "Contact inquiries creatable by visitors and readable/resolvable by verified Google admins."
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/PlatformSettings" },
-      "description": "Storefront settings (document id: 'global') publicly readable, writable by admins."
+      "description": "Storefront settings and website content (document id: 'global')."
     }
   }
 }

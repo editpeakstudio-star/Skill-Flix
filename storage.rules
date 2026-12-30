@@ -1,7 +1,7 @@
 rules_version = '2';
 
-// SKILL FLIX - Firebase Storage Security Rules
-// Merge into your existing "Skill Flix Academy" Storage rules carefully.
+// SKILL FLIX PRO - Firebase Storage Security Rules
+// Project: skill-flix-pro
 
 service firebase.storage {
   match /b/{bucket}/o {
@@ -11,10 +11,16 @@ service firebase.storage {
 
     function isAdmin() {
       return isSignedIn() &&
-        firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid));
+        request.auth.token.email_verified == true &&
+        request.auth.token.firebase.sign_in_provider == 'google.com' &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() in [
+          'editpeakstudio@gmail.com',
+          'ravi.editco8@gmail.com'
+        ];
     }
 
-    // Public course thumbnails and preview assets
+    // Course thumbnails & media assets (admin-only writes, image types under 5MB)
     match /courses/{allPaths=**} {
       allow read: if true;
       allow write: if isAdmin()
@@ -22,7 +28,7 @@ service firebase.storage {
         && request.resource.contentType.matches('image/.*');
     }
 
-    // User profile avatars
+    // User profile avatars (owner-only writes, image types under 2MB)
     match /avatars/{userId}/{fileName} {
       allow read: if true;
       allow write: if isSignedIn()

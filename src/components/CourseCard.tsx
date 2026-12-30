@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Star } from 'lucide-react';
+import { ArrowRight, Clock, PlayCircle, Star } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { formatMoney } from '../lib/dataService';
 import type { Course } from '../types';
@@ -8,9 +8,10 @@ import { CourseArtwork } from './CourseArtwork';
 
 interface CourseCardProps {
   course: Course;
+  variant?: 'light' | 'featured';
 }
 
-export const CourseCard: React.FC<CourseCardProps> = ({ course }) => {
+export const CourseCard: React.FC<CourseCardProps> = ({ course, variant = 'light' }) => {
   const { currency } = useApp();
   const displayPrice = formatMoney(course.priceInr, course.priceUsd, currency);
   const displayOriginal = formatMoney(course.originalPriceInr, course.originalPriceUsd, currency);
@@ -19,50 +20,100 @@ export const CourseCard: React.FC<CourseCardProps> = ({ course }) => {
       ? course.originalPriceInr > course.priceInr
       : course.originalPriceUsd > course.priceUsd;
 
+  const isFeatured = variant === 'featured';
+
   return (
-    <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121829] transition-transform duration-200 hover:-translate-y-1 hover:border-white/[0.18]">
+    <article
+      className={`group flex h-full flex-col overflow-hidden rounded-3xl border transition-all duration-200 hover:-translate-y-1.5 ${
+        isFeatured
+          ? 'border-purple-400/25 bg-gradient-to-br from-[#1F084D] via-[#17063A] to-[#0E0421] text-white shadow-[0_20px_50px_-20px_rgba(123,31,254,0.45)]'
+          : 'border-purple-900/[0.08] bg-white text-[#0E0A1F] shadow-card-soft hover:border-purple-400/40'
+      }`}
+    >
       <Link to={`/courses/${course.slug}`} className="block aspect-[4/3] w-full overflow-hidden">
         <CourseArtwork course={course} className="h-full w-full" />
       </Link>
 
-      <div className="flex flex-1 flex-col p-6">
-        <div className="flex items-center gap-2 text-xs text-slate-400">
+      <div className="flex flex-1 flex-col p-5 sm:p-6">
+        <div
+          className={`flex items-center gap-2 text-xs font-medium ${
+            isFeatured ? 'text-purple-200/80' : 'text-purple-700'
+          }`}
+        >
           <span className="truncate">{course.categoryName}</span>
           <span aria-hidden="true">·</span>
           <span className="shrink-0">{course.level}</span>
         </div>
 
         <Link to={`/courses/${course.slug}`} className="mt-2 block">
-          <h3 className="font-display text-xl font-bold tracking-tight text-white transition-colors group-hover:text-[#FF6B35]">
+          <h3
+            className={`font-display text-xl font-bold tracking-tight transition-colors ${
+              isFeatured
+                ? 'text-white group-hover:text-purple-300'
+                : 'text-[#0E0A1F] group-hover:text-[#7B1FFE]'
+            }`}
+          >
             {course.title}
           </h3>
         </Link>
 
-        <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-slate-400">
+        <p
+          className={`mt-2 line-clamp-2 text-sm leading-relaxed ${
+            isFeatured ? 'text-purple-100/70' : 'text-slate-600'
+          }`}
+        >
           {course.subtitle}
         </p>
 
-        <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-400 tabular-nums">
-          <span className="inline-flex items-center gap-1 text-amber-400 font-medium">
-            <Star className="h-3.5 w-3.5 fill-amber-400" aria-hidden="true" />
+        <div
+          className={`mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums ${
+            isFeatured ? 'text-purple-200/75' : 'text-slate-500'
+          }`}
+        >
+          <span className="inline-flex items-center gap-1 font-semibold text-amber-500">
+            <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
             {course.rating.toFixed(1)}
           </span>
-          <span aria-hidden="true">·</span>
-          <span>{course.videoCount} Videos</span>
-          <span aria-hidden="true">·</span>
-          <span>{course.durationHours}h Total</span>
+          <span className="inline-flex items-center gap-1">
+            <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
+            {course.videoCount} Videos
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+            {course.durationHours}h
+          </span>
         </div>
 
-        <div className="mt-auto flex items-end justify-between gap-4 border-t border-white/[0.07] pt-5 mt-6">
+        <div
+          className={`mt-auto flex items-center justify-between gap-3 border-t pt-5 mt-6 ${
+            isFeatured ? 'border-white/10' : 'border-purple-900/[0.08]'
+          }`}
+        >
           <div className="tabular-nums">
-            <span className="font-display text-xl font-bold text-white">{displayPrice}</span>
+            <span
+              className={`font-display text-xl font-bold ${
+                isFeatured ? 'text-white' : 'text-[#0E0A1F]'
+              }`}
+            >
+              {displayPrice}
+            </span>
             {hasDiscount && (
-              <span className="ml-2 text-xs text-slate-500 line-through">{displayOriginal}</span>
+              <span
+                className={`ml-2 text-xs line-through ${
+                  isFeatured ? 'text-purple-300/50' : 'text-slate-400'
+                }`}
+              >
+                {displayOriginal}
+              </span>
             )}
           </div>
           <Link
             to={`/courses/${course.slug}`}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-white/[0.07] px-3.5 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-brand-gradient"
+            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
+              isFeatured
+                ? 'bg-white text-[#2A0A6D] hover:bg-purple-100'
+                : 'bg-brand-gradient text-white shadow-violet-glow hover:opacity-92'
+            }`}
           >
             Enroll Now
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

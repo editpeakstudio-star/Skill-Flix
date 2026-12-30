@@ -1,18 +1,51 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, type Auth } from 'firebase/auth';
+import { getAuth, type Auth, type User } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore, type Firestore } from 'firebase/firestore';
 import { getStorage, type FirebaseStorage } from 'firebase/storage';
+import appletFirebaseConfig from '../../firebase-applet-config.json';
 
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || '',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '',
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || appletFirebaseConfig.apiKey || '',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || appletFirebaseConfig.authDomain || '',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || appletFirebaseConfig.projectId || '',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || appletFirebaseConfig.storageBucket || '',
+  messagingSenderId:
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || appletFirebaseConfig.messagingSenderId || '',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || appletFirebaseConfig.appId || '',
 };
 
-const databaseId = import.meta.env.VITE_FIREBASE_DATABASE_ID || '(default)';
+export const firestoreDatabaseId =
+  import.meta.env.VITE_FIREBASE_DATABASE_ID || appletFirebaseConfig.firestoreDatabaseId || '(default)';
+
+// Authorized Google admin accounts (authoritative enforcement lives in firestore.rules & storage.rules)
+export const AUTHORIZED_ADMIN_EMAILS = [
+  'editpeakstudio@gmail.com',
+  'ravi.editco8@gmail.com',
+] as const;
+
+export function isAuthorizedAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  return (AUTHORIZED_ADMIN_EMAILS as readonly string[]).includes(normalized);
+}
+
+export function isVerifiedGoogleAdminSession(user?: User | null): boolean {
+  if (!user || !user.emailVerified || !user.email) return false;
+  const signedInWithGoogle = user.providerData.some((p) => p.providerId === 'google.com');
+  return signedInWithGoogle && isAuthorizedAdminEmail(user.email);
+}
+
+export function isSafeUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return true;
+  if (trimmed.startsWith('/')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
 
 export const isFirebaseConfigured = Boolean(
   firebaseConfig.apiKey &&
@@ -32,7 +65,10 @@ if (isFirebaseConfigured) {
   try {
     app = initializeApp(firebaseConfig);
     auth = getAuth(app);
-    db = databaseId && databaseId !== '(default)' ? getFirestore(app, databaseId) : getFirestore(app);
+    db =
+      firestoreDatabaseId && firestoreDatabaseId !== '(default)'
+        ? getFirestore(app, firestoreDatabaseId)
+        : getFirestore(app);
     storage = getStorage(app);
   } catch (err) {
     console.error('Failed to initialize Firebase SDK:', err);
@@ -96,13 +132,12 @@ export function handleFirestoreError(
 export async function testFirestoreConnection(): Promise<'connected' | 'unconfigured' | 'offline'> {
   if (!db) return 'unconfigured';
   try {
-    await getDocFromServer(doc(db, 'settings', 'global'));
+    await getDocFromServer(doc(db, 'test', 'connection'));
     return 'connected';
   } catch (error) {
     if (error instanceof Error && error.message.toLowerCase().includes('offline')) {
       return 'offline';
     }
-    // Permission denied or missing doc still confirms the backend responded
     return 'connected';
   }
 }

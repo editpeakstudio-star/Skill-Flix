@@ -41,58 +41,67 @@ export const ContactPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#070912] py-16">
-      <div className="mx-auto max-w-7xl px-5 sm:px-8">
-        <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">
-          <div className="lg:col-span-5 space-y-6">
-            <div>
-              <p className="text-sm font-medium text-[#FF6B35]">Support & Inquiries</p>
-              <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-white">
-                Contact Our Team
-              </h1>
-              <p className="mt-3 text-sm leading-relaxed text-slate-400">
-                Have questions about course selection, package upgrades, certificates, or technical access? Every submission goes straight into our Admin Messages inbox.
-              </p>
-            </div>
+    <div className="min-h-screen bg-[#F6F2FF]">
+      <section className="bg-hero-royal py-14 text-white">
+        <div className="mx-auto max-w-7xl px-5 sm:px-8">
+          <p className="text-sm font-semibold text-purple-200">Support & Inquiries</p>
+          <h1 className="mt-2 font-display text-4xl font-bold tracking-tight">
+            Contact Our <span className="text-brand-light-gradient">Team</span>
+          </h1>
+          <p className="mt-3 max-w-xl text-sm text-purple-100/80 sm:text-base">
+            Have questions about courses, certificates, or affiliate commissions? Every message goes straight into our Admin Inquiries inbox.
+          </p>
+        </div>
+      </section>
 
-            <div className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#121829] p-6">
+      <div className="mx-auto max-w-7xl px-5 py-14 sm:px-8">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+          <div className="space-y-4 rounded-3xl border border-purple-900/[0.08] bg-white p-6 shadow-card-soft lg:col-span-5 self-start sm:p-8">
+            <h2 className="font-display text-xl font-bold text-[#0E0A1F]">Reach Us Directly</h2>
+            <div className="space-y-5 pt-2">
               <div className="flex items-start gap-3">
-                <Phone className="mt-0.5 h-4 w-4 shrink-0 text-[#FF6B35]" aria-hidden="true" />
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-purple-100 text-[#7B1FFE]">
+                  <Phone className="h-4 w-4" aria-hidden="true" />
+                </span>
                 <div>
-                  <p className="text-xs text-slate-400">WhatsApp & Phone</p>
-                  <p className="mt-0.5 text-sm font-medium text-white tabular-nums">{settings.whatsappNumber}</p>
+                  <p className="text-xs text-slate-500">WhatsApp & Phone</p>
+                  <p className="mt-0.5 text-sm font-semibold text-[#0E0A1F] tabular-nums">{settings.whatsappNumber}</p>
                 </div>
               </div>
               <div className="flex items-start gap-3">
-                <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#FF6B35]" aria-hidden="true" />
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-purple-100 text-[#7B1FFE]">
+                  <Mail className="h-4 w-4" aria-hidden="true" />
+                </span>
                 <div>
-                  <p className="text-xs text-slate-400">Email Support</p>
-                  <p className="mt-0.5 text-sm font-medium text-white break-all">{settings.supportEmail}</p>
+                  <p className="text-xs text-slate-500">Email Support</p>
+                  <p className="mt-0.5 text-sm font-semibold text-[#0E0A1F] break-all">{settings.supportEmail}</p>
                 </div>
               </div>
               <div className="flex items-start gap-3">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#FF6B35]" aria-hidden="true" />
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-purple-100 text-[#7B1FFE]">
+                  <MapPin className="h-4 w-4" aria-hidden="true" />
+                </span>
                 <div>
-                  <p className="text-xs text-slate-400">Head Office</p>
-                  <p className="mt-0.5 text-sm font-medium text-white">{settings.officeAddress}</p>
+                  <p className="text-xs text-slate-500">Head Office</p>
+                  <p className="mt-0.5 text-sm font-semibold text-[#0E0A1F]">{settings.officeAddress}</p>
                 </div>
               </div>
             </div>
           </div>
 
           <div className="lg:col-span-7">
-            <div className="rounded-2xl border border-white/[0.08] bg-[#121829] p-6 sm:p-8">
+            <div className="rounded-3xl border border-purple-900/[0.08] bg-white p-6 shadow-card-soft sm:p-8">
               {sent ? (
                 <div className="py-12 text-center">
-                  <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-400" aria-hidden="true" />
-                  <h2 className="mt-4 font-display text-2xl font-bold text-white">Inquiry Sent</h2>
-                  <p className="mt-2 text-sm text-slate-400">
-                    Thank you for reaching out. Your message is now queued inside the SKILL FLIX Admin Panel.
+                  <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500" aria-hidden="true" />
+                  <h2 className="mt-4 font-display text-2xl font-bold text-[#0E0A1F]">Inquiry Sent</h2>
+                  <p className="mt-2 text-sm text-slate-600">
+                    Thank you for reaching out. Your message has been received by the Skill Flix support team.
                   </p>
                   <button
                     type="button"
                     onClick={() => setSent(false)}
-                    className="mt-6 rounded-lg bg-white/[0.08] px-5 py-2.5 text-sm font-semibold text-white hover:bg-white/[0.14]"
+                    className="mt-6 rounded-full bg-brand-gradient px-6 py-2.5 text-sm font-semibold text-white shadow-violet-glow"
                   >
                     Send Another Message
                   </button>
@@ -101,65 +110,65 @@ export const ContactPage: React.FC = () => {
                 <form onSubmit={handleSubmit} className="space-y-5">
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                     <div>
-                      <label className="block text-xs font-medium text-slate-300">Full Name</label>
+                      <label className="block text-xs font-semibold text-slate-700">Full Name</label>
                       <input
                         type="text"
                         required
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="Your full name"
-                        className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#070912] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-[#FF6B35] focus:outline-none"
+                        className="mt-1.5 w-full rounded-2xl border border-purple-200 bg-[#FBF9FF] px-4 py-2.5 text-sm text-[#0E0A1F] placeholder:text-slate-400 focus:border-[#7B1FFE] focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-slate-300">Email Address</label>
+                      <label className="block text-xs font-semibold text-slate-700">Email Address</label>
                       <input
                         type="email"
                         required
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="you@example.com"
-                        className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#070912] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-[#FF6B35] focus:outline-none"
+                        className="mt-1.5 w-full rounded-2xl border border-purple-200 bg-[#FBF9FF] px-4 py-2.5 text-sm text-[#0E0A1F] placeholder:text-slate-400 focus:border-[#7B1FFE] focus:outline-none"
                       />
                     </div>
                   </div>
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                     <div>
-                      <label className="block text-xs font-medium text-slate-300">Phone / WhatsApp</label>
+                      <label className="block text-xs font-semibold text-slate-700">Phone / WhatsApp</label>
                       <input
                         type="tel"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="+91 98XXXXXXXX"
-                        className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#070912] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-[#FF6B35] focus:outline-none"
+                        className="mt-1.5 w-full rounded-2xl border border-purple-200 bg-[#FBF9FF] px-4 py-2.5 text-sm text-[#0E0A1F] placeholder:text-slate-400 focus:border-[#7B1FFE] focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-slate-300">Subject</label>
+                      <label className="block text-xs font-semibold text-slate-700">Subject</label>
                       <input
                         type="text"
                         value={subject}
                         onChange={(e) => setSubject(e.target.value)}
                         placeholder="Course upgrade, certificate, etc."
-                        className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#070912] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-[#FF6B35] focus:outline-none"
+                        className="mt-1.5 w-full rounded-2xl border border-purple-200 bg-[#FBF9FF] px-4 py-2.5 text-sm text-[#0E0A1F] placeholder:text-slate-400 focus:border-[#7B1FFE] focus:outline-none"
                       />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-300">Message</label>
+                    <label className="block text-xs font-semibold text-slate-700">Message</label>
                     <textarea
                       required
                       rows={5}
                       value={message}
                       onChange={(e) => setMessage(e.target.value)}
                       placeholder="How can our team help you?"
-                      className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#070912] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-[#FF6B35] focus:outline-none"
+                      className="mt-1.5 w-full rounded-2xl border border-purple-200 bg-[#FBF9FF] px-4 py-2.5 text-sm text-[#0E0A1F] placeholder:text-slate-400 focus:border-[#7B1FFE] focus:outline-none"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="inline-flex items-center gap-2 rounded-lg bg-brand-gradient px-6 py-3 text-sm font-semibold text-white disabled:opacity-60"
+                    className="inline-flex items-center gap-2 rounded-full bg-brand-gradient px-7 py-3 text-sm font-bold text-white shadow-violet-glow disabled:opacity-60"
                   >
                     <Send className="h-4 w-4" aria-hidden="true" />
                     {submitting ? 'Sending...' : 'Send Message'}

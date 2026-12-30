@@ -41,18 +41,20 @@ import {
   db,
   handleFirestoreError,
   isFirebaseConfigured,
+  isSafeUrl,
+  isVerifiedGoogleAdminSession,
   OperationType,
   storage,
 } from './firebase';
 
 const STORAGE_KEYS = {
-  courses: 'skillflix_courses_v1',
-  categories: 'skillflix_categories_v1',
-  users: 'skillflix_users_v1',
-  orders: 'skillflix_orders_v1',
-  messages: 'skillflix_messages_v1',
-  settings: 'skillflix_settings_v1',
-  sessionUid: 'skillflix_session_uid_v1',
+  courses: 'skillflix_courses_v2',
+  categories: 'skillflix_categories_v2',
+  users: 'skillflix_users_v2',
+  orders: 'skillflix_orders_v2',
+  messages: 'skillflix_messages_v2',
+  settings: 'skillflix_settings_v2',
+  sessionUid: 'skillflix_session_uid_v2',
 };
 
 function readLocal<T>(key: string, fallback: T): T {
@@ -86,7 +88,7 @@ export function slugify(text: string): string {
     .replace(/(^-|-$)/g, '');
 }
 
-// -------- Bootstrap Load --------
+// -------- Bootstrap Load (real Firestore data when connected) --------
 export async function loadInitialData(isAdminUser: boolean) {
   if (!isFirebaseConfigured || !db) {
     return {
@@ -99,7 +101,6 @@ export async function loadInitialData(isAdminUser: boolean) {
     };
   }
 
-  // Non-destructive reads against existing Skill Flix Academy Firestore
   let courses: Course[] = [];
   let categories: Category[] = [];
   let settings: PlatformSettings = INITIAL_SETTINGS;
@@ -109,19 +110,21 @@ export async function loadInitialData(isAdminUser: boolean) {
 
   try {
     const cQuery = isAdminUser
-      ? query(collection(db, 'courses'), limit(100))
-      : query(collection(db, 'courses'), where('published', '==', true), limit(100));
+      ? query(collection(db, 'courses'), limit(150))
+      : query(collection(db, 'courses'), where('published', '==', true), limit(150));
     const snap = await getDocs(cQuery);
     courses = snap.docs.map((d) => ({ ...(d.data() as Course), id: d.id }));
-  } catch {
-    courses = INITIAL_COURSES;
+  } catch (err) {
+    console.error('Failed to load courses from Firestore:', err);
+    courses = [];
   }
 
   try {
     const snap = await getDocs(query(collection(db, 'categories'), limit(50)));
     categories = snap.docs.map((d) => ({ ...(d.data() as Category), id: d.id }));
-  } catch {
-    categories = INITIAL_CATEGORIES;
+  } catch (err) {
+    console.error('Failed to load categories from Firestore:', err);
+    categories = [];
   }
 
   try {
@@ -136,7 +139,7 @@ export async function loadInitialData(isAdminUser: boolean) {
   if (auth?.currentUser) {
     try {
       const oQuery = isAdminUser
-        ? query(collection(db, 'orders'), limit(200))
+        ? query(collection(db, 'orders'), limit(250))
         : query(collection(db, 'orders'), where('userId', '==', auth.currentUser.uid), limit(50));
       const snap = await getDocs(oQuery);
       orders = snap.docs.map((d) => ({ ...(d.data() as Order), id: d.id }));
@@ -147,23 +150,25 @@ export async function loadInitialData(isAdminUser: boolean) {
 
   if (isAdminUser) {
     try {
-      const uSnap = await getDocs(query(collection(db, 'users'), limit(200)));
+      const uSnap = await getDocs(query(collection(db, 'users'), limit(250)));
       users = uSnap.docs.map((d) => ({ ...(d.data() as UserProfile), uid: d.id }));
-    } catch {
+    } catch (err) {
+      console.error('Failed to load users from Firestore:', err);
       users = [];
     }
 
     try {
       const mSnap = await getDocs(query(collection(db, 'contactMessages'), limit(100)));
       messages = mSnap.docs.map((d) => ({ ...(d.data() as ContactMessage), id: d.id }));
-    } catch {
+    } catch (err) {
+      console.error('Failed to load inquiries from Firestore:', err);
       messages = [];
     }
   }
 
   return {
-    courses: courses.length ? courses : [],
-    categories: categories.length ? categories : [],
+    courses,
+    categories,
     users,
     orders,
     messages,
@@ -171,17 +176,49 @@ export async function loadInitialData(isAdminUser: boolean) {
   };
 }
 
-// -------- Auth Helpers --------
-export async function checkIsFirebaseAdmin(userUid: string): Promise<boolean> {
-  if (!isFirebaseConfigured || !db) return false;
-  try {
-    const adminSnap = await getDoc(doc(db, 'admins', userUid));
-    return adminSnap.exists();
-  } catch {
-    return false;
+// -------- Non-destructive Admin Starter Seed (only writes missing docs) --------
+export async function seedMissingStarterCatalog(): Promise<{
+  categoriesAdded: number;
+  coursesAdded: number;
+}> {
+  if (!isFirebaseConfigured || !db) {
+    throw new Error('Firebase is not configured.');
   }
+  if (!isVerifiedGoogleAdminSession(auth?.currentUser)) {
+    throw new Error('Only authorized Google administrators can initialize catalog data.');
+  }
+
+  let categoriesAdded = 0;
+  let coursesAdded = 0;
+
+  for (const cat of INITIAL_CATEGORIES) {
+    const refDoc = doc(db, 'categories', cat.id);
+    const snap = await getDoc(refDoc);
+    if (!snap.exists()) {
+      await setDoc(refDoc, cat);
+      categoriesAdded += 1;
+    }
+  }
+
+  for (const course of INITIAL_COURSES) {
+    const refDoc = doc(db, 'courses', course.id);
+    const snap = await getDoc(refDoc);
+    if (!snap.exists()) {
+      await setDoc(refDoc, course);
+      coursesAdded += 1;
+    }
+  }
+
+  const settingsRef = doc(db, 'settings', 'global');
+  const settingsSnap = await getDoc(settingsRef);
+  if (!settingsSnap.exists()) {
+    await setDoc(settingsRef, INITIAL_SETTINGS);
+  }
+
+  return { categoriesAdded, coursesAdded };
 }
 
+// -------- Auth Helpers --------
 export async function fetchUserProfile(userUid: string): Promise<UserProfile | null> {
   if (!isFirebaseConfigured || !db) {
     const users = readLocal<UserProfile[]>(STORAGE_KEYS.users, INITIAL_USERS);
@@ -200,7 +237,7 @@ export async function signInWithEmail(email: string, password: string): Promise<
     const users = readLocal<UserProfile[]>(STORAGE_KEYS.users, INITIAL_USERS);
     const match = users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
     if (!match) {
-      throw new Error('No account found for that email address in preview mode.');
+      throw new Error('No account found for that email address.');
     }
     if (match.status === 'suspended') {
       throw new Error('This account has been suspended by an administrator.');
@@ -211,13 +248,13 @@ export async function signInWithEmail(email: string, password: string): Promise<
 
   const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
   const existing = await fetchUserProfile(cred.user.uid);
-  const isAdm = await checkIsFirebaseAdmin(cred.user.uid);
-
   if (existing) {
-    if (isAdm && existing.role !== 'admin') {
-      return { ...existing, role: 'admin' };
+    if (existing.status === 'suspended') {
+      await signOut(auth);
+      throw new Error('This account has been suspended. Contact support for help.');
     }
-    return existing;
+    // Never elevate email/password users to admin — admin access requires verified Google Sign-In
+    return { ...existing, role: existing.role === 'admin' ? 'student' : existing.role };
   }
 
   const profile: UserProfile = {
@@ -226,7 +263,7 @@ export async function signInWithEmail(email: string, password: string): Promise<
     email: cred.user.email || email,
     phone: cred.user.phoneNumber || '',
     bio: '',
-    role: isAdm ? 'admin' : 'student',
+    role: 'student',
     status: 'active',
     enrolledCourseIds: [],
     completedLessonIds: [],
@@ -236,12 +273,9 @@ export async function signInWithEmail(email: string, password: string): Promise<
   };
 
   try {
-    await setDoc(doc(db, 'users', cred.user.uid), {
-      ...profile,
-      role: 'student',
-    });
+    await setDoc(doc(db, 'users', cred.user.uid), profile);
   } catch {
-    // non-fatal if existing rules differ
+    // non-fatal if profile write is deferred
   }
   return profile;
 }
@@ -305,14 +339,19 @@ export async function registerWithEmail(
 
 export async function signInWithGoogleProvider(): Promise<UserProfile> {
   if (!isFirebaseConfigured || !auth || !db) {
-    throw new Error('Connect your Skill Flix Academy Firebase config to enable Google Sign-In.');
+    throw new Error('Firebase Authentication is not configured.');
   }
   const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
   const cred = await signInWithPopup(auth, provider);
+  const isAdm = isVerifiedGoogleAdminSession(cred.user);
   const existing = await fetchUserProfile(cred.user.uid);
-  const isAdm = await checkIsFirebaseAdmin(cred.user.uid);
   if (existing) {
-    return isAdm ? { ...existing, role: 'admin' } : existing;
+    if (existing.status === 'suspended' && !isAdm) {
+      await signOut(auth);
+      throw new Error('This account has been suspended. Contact support for help.');
+    }
+    return { ...existing, role: isAdm ? 'admin' : existing.role === 'admin' ? 'student' : existing.role };
   }
   const newUser: UserProfile = {
     uid: cred.user.uid,
@@ -333,10 +372,53 @@ export async function signInWithGoogleProvider(): Promise<UserProfile> {
   return isAdm ? { ...newUser, role: 'admin' } : newUser;
 }
 
-export async function triggerPasswordReset(email: string): Promise<void> {
-  if (!isFirebaseConfigured || !auth) {
-    return;
+// Strict Google Sign-In for Admin Portal — immediately signs out unauthorized Google accounts
+export async function signInAdminWithGoogleProvider(): Promise<UserProfile> {
+  if (!isFirebaseConfigured || !auth || !db) {
+    throw new Error('Firebase Authentication is not configured.');
   }
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  const cred = await signInWithPopup(auth, provider);
+
+  if (!isVerifiedGoogleAdminSession(cred.user)) {
+    await signOut(auth);
+    throw new Error('Access Denied: This Google account is not authorized for admin access.');
+  }
+
+  const existing = await fetchUserProfile(cred.user.uid);
+  if (existing) {
+    return { ...existing, role: 'admin' };
+  }
+
+  const profileDoc: UserProfile = {
+    uid: cred.user.uid,
+    displayName: cred.user.displayName || 'Admin',
+    email: cred.user.email || '',
+    phone: cred.user.phoneNumber || '',
+    bio: '',
+    avatarUrl: cred.user.photoURL || undefined,
+    // Firestore rules enforce role == 'student' on initial doc creation;
+    // true admin authorization is strictly verified via Google token email in firestore.rules.
+    role: 'student',
+    status: 'active',
+    enrolledCourseIds: [],
+    completedLessonIds: [],
+    referralCode: `SF-${cred.user.uid.slice(0, 6).toUpperCase()}`,
+    referralEarningsInr: 0,
+    createdAt: new Date().toISOString(),
+  };
+
+  try {
+    await setDoc(doc(db, 'users', cred.user.uid), profileDoc);
+  } catch {
+    // Non-fatal if doc already exists under strict rules
+  }
+  return { ...profileDoc, role: 'admin' };
+}
+
+export async function triggerPasswordReset(email: string): Promise<void> {
+  if (!isFirebaseConfigured || !auth) return;
   await sendPasswordResetEmail(auth, email.trim());
 }
 
@@ -356,7 +438,7 @@ export function getSavedPreviewSessionUid(): string | null {
   }
 }
 
-// -------- Persistence Writers (Firestore OR localStorage preview) --------
+// -------- Persistence Writers --------
 export function persistLocalCourses(courses: Course[]) {
   if (!isFirebaseConfigured) writeLocal(STORAGE_KEYS.courses, courses);
 }
@@ -378,6 +460,9 @@ export function persistLocalSettings(settings: PlatformSettings) {
 
 export async function saveCourseRemote(course: Course): Promise<void> {
   if (!isFirebaseConfigured || !db) return;
+  if (!isSafeUrl(course.thumbnailUrl)) {
+    throw new Error('Thumbnail URL must start with https://, http://, or /');
+  }
   try {
     await setDoc(doc(db, 'courses', course.id), course);
   } catch (err) {
@@ -467,14 +552,14 @@ export async function saveSettingsRemote(settings: PlatformSettings): Promise<vo
 }
 
 export async function uploadThumbnailAsset(file: File, courseId: string): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Please select a valid image file (PNG, JPG, or WebP).');
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error('Thumbnail image must be smaller than 5 MB.');
+  }
   if (!isFirebaseConfigured || !storage) {
-    // Graceful local data URL preview when Storage isn't attached yet
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(new Error('Failed to read image file.'));
-      reader.readAsDataURL(file);
-    });
+    throw new Error('Firebase Storage is not configured.');
   }
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
   const storageRef = ref(storage, `courses/${courseId}/${Date.now()}_${safeName}`);

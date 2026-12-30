@@ -10,6 +10,7 @@ export interface CourseLesson {
   id: string;
   title: string;
   duration: string;
+  videoUrl?: string;
   isPreview?: boolean;
 }
 
@@ -54,6 +55,7 @@ export interface Category {
   name: string;
   slug: string;
   description: string;
+  topics?: string[];
   createdAt: string;
 }
 
@@ -166,6 +168,7 @@ export type AdminTab =
   | 'courses'
   | 'categories'
   | 'users'
+  | 'affiliates'
   | 'orders'
   | 'payments'
   | 'messages'

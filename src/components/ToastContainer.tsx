@@ -18,28 +18,28 @@ export const ToastContainer: React.FC = () => {
           toast.type === 'error' ? AlertCircle : toast.type === 'info' ? Info : CheckCircle2;
         const iconColor =
           toast.type === 'error'
-            ? 'text-rose-400'
+            ? 'text-rose-500'
             : toast.type === 'info'
-              ? 'text-indigo-400'
-              : 'text-emerald-400';
+              ? 'text-[#7B1FFE]'
+              : 'text-emerald-500';
 
         return (
           <div
             key={toast.id}
-            className="animate-fade-slide flex items-start gap-3 rounded-xl border border-white/12 bg-[#121829] p-4 shadow-2xl shadow-black/40"
+            className="animate-fade-slide flex items-start gap-3 rounded-2xl border border-purple-200/80 bg-white/95 p-4 shadow-xl shadow-purple-900/15 backdrop-blur-md"
           >
             <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${iconColor}`} aria-hidden="true" />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-white">{toast.title}</p>
+              <p className="text-sm font-semibold text-[#0E0A1F]">{toast.title}</p>
               {toast.description && (
-                <p className="mt-0.5 text-xs leading-relaxed text-slate-400">{toast.description}</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{toast.description}</p>
               )}
             </div>
             <button
               type="button"
               onClick={() => dismissToast(toast.id)}
               aria-label="Dismiss notification"
-              className="shrink-0 rounded p-1 text-slate-500 hover:bg-white/5 hover:text-slate-200"
+              className="shrink-0 rounded-full p-1 text-slate-400 hover:bg-purple-50 hover:text-[#0E0A1F]"
             >
               <X className="h-3.5 w-3.5" />
             </button>

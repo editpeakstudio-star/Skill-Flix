@@ -1,14 +1,14 @@
 rules_version = '2';
 
-// SKILL FLIX - Hardened Firestore Security Rules
-// NOTE: Review carefully before applying to your existing "Skill Flix Academy"
-// Firebase project so you do not overwrite any existing collection rules.
-// Merge these match blocks into your existing firestore.rules if needed.
+// SKILL FLIX PRO - Hardened Firestore Security Rules
+// Project: skill-flix-pro
+// Only the two verified Google Sign-In administrator emails below may perform
+// admin operations. All checks are enforced server-side by Firestore Security Rules.
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Default-deny safety net
+    // Default-deny catch-all safety net
     match /{document=**} {
       allow read, write: if false;
     }
@@ -30,32 +30,72 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
     }
 
-    // Trusted DB-backed admin check (never trusts client-sent role fields)
+    function isSafeUrlValue(val) {
+      return val is string && val.size() <= 1000 && (
+        val == '' ||
+        val.matches('^https://.*') ||
+        val.matches('^http://.*') ||
+        val.matches('^/.*')
+      );
+    }
+
+    // Authoritative server-side admin check:
+    // Must be signed in via Google Sign-In with a verified email matching one of the
+    // exact two authorized Skill Flix Pro administrator accounts.
     function isAdmin() {
-      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.firebase.sign_in_provider == 'google.com' &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() in [
+          'editpeakstudio@gmail.com',
+          'ravi.editco8@gmail.com'
+        ];
     }
 
     // ---- Entity Validation Blueprints ----
     function isValidCourse(data) {
       return data.keys().hasAll(['id', 'title', 'categoryId', 'priceInr', 'published']) &&
+        data.id is string && isValidId(data.id) &&
         data.title is string && data.title.size() > 0 && data.title.size() <= 120 &&
-        data.categoryId is string && data.categoryId.size() <= 128 &&
-        data.priceInr is number && data.priceInr >= 0 &&
-        data.published is bool;
+        (!('slug' in data) || (data.slug is string && data.slug.size() <= 140)) &&
+        (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 240)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 3000)) &&
+        data.categoryId is string && data.categoryId.size() > 0 && data.categoryId.size() <= 128 &&
+        (!('categoryName' in data) || (data.categoryName is string && data.categoryName.size() <= 80)) &&
+        data.priceInr is number && data.priceInr >= 0 && data.priceInr <= 10000000 &&
+        (!('originalPriceInr' in data) || (data.originalPriceInr is number && data.originalPriceInr >= 0 && data.originalPriceInr <= 10000000)) &&
+        (!('priceUsd' in data) || (data.priceUsd is number && data.priceUsd >= 0 && data.priceUsd <= 1000000)) &&
+        (!('originalPriceUsd' in data) || (data.originalPriceUsd is number && data.originalPriceUsd >= 0 && data.originalPriceUsd <= 1000000)) &&
+        (!('videoCount' in data) || (data.videoCount is number && data.videoCount >= 0 && data.videoCount <= 5000)) &&
+        (!('durationHours' in data) || (data.durationHours is number && data.durationHours >= 0 && data.durationHours <= 5000)) &&
+        (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5)) &&
+        (!('studentsCount' in data) || (data.studentsCount is number && data.studentsCount >= 0)) &&
+        (!('level' in data) || (data.level in ['Beginner', 'Intermediate', 'Advanced', 'All Levels'])) &&
+        (!('incomeTrack' in data) || (data.incomeTrack is string && data.incomeTrack.size() <= 120)) &&
+        (!('instructorName' in data) || (data.instructorName is string && data.instructorName.size() <= 100)) &&
+        (!('instructorRole' in data) || (data.instructorRole is string && data.instructorRole.size() <= 120)) &&
+        (!('thumbnailUrl' in data) || isSafeUrlValue(data.thumbnailUrl)) &&
+        (!('highlights' in data) || (data.highlights is list && data.highlights.size() <= 40)) &&
+        (!('modules' in data) || (data.modules is list && data.modules.size() <= 60)) &&
+        data.published is bool &&
+        (!('featured' in data) || data.featured is bool) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
     }
 
     function isValidCategory(data) {
       return data.keys().hasAll(['id', 'name', 'slug']) &&
+        data.id is string && isValidId(data.id) &&
         data.name is string && data.name.size() > 0 && data.name.size() <= 80 &&
-        data.slug is string && data.slug.size() > 0 && data.slug.size() <= 100;
+        data.slug is string && data.slug.size() > 0 && data.slug.size() <= 100 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 400)) &&
+        (!('topics' in data) || (data.topics is list && data.topics.size() <= 30 && (data.topics.size() == 0 || data.topics[0] is string))) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
     }
 
     function isValidUserProfile(data, uid) {
@@ -67,31 +107,58 @@ service cloud.firestore {
         data.status in ['active', 'suspended'] &&
         (!('bio' in data) || (data.bio is string && data.bio.size() <= 500)) &&
         (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+        (!('avatarUrl' in data) || isSafeUrlValue(data.avatarUrl)) &&
+        (!('referralCode' in data) || (data.referralCode is string && data.referralCode.size() <= 40)) &&
+        (!('referralEarningsInr' in data) || (data.referralEarningsInr is number && data.referralEarningsInr >= 0)) &&
         (!('enrolledCourseIds' in data) || (data.enrolledCourseIds is list && data.enrolledCourseIds.size() <= 100)) &&
-        (!('completedLessonIds' in data) || (data.completedLessonIds is list && data.completedLessonIds.size() <= 500));
+        (!('completedLessonIds' in data) || (data.completedLessonIds is list && data.completedLessonIds.size() <= 500)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
     }
 
     function isValidOrder(data) {
       return data.keys().hasAll(['id', 'orderNumber', 'userId', 'courseId', 'amountInr', 'status']) &&
-        data.orderNumber is string && data.orderNumber.size() <= 40 &&
-        data.userId is string && data.userId.size() <= 128 &&
-        data.courseId is string && data.courseId.size() <= 128 &&
-        data.amountInr is number && data.amountInr >= 0 &&
-        data.status in ['paid', 'pending', 'refunded', 'failed'];
+        data.id is string && isValidId(data.id) &&
+        data.orderNumber is string && data.orderNumber.size() > 0 && data.orderNumber.size() <= 40 &&
+        data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+        data.courseId is string && data.courseId.size() > 0 && data.courseId.size() <= 128 &&
+        (!('courseTitle' in data) || (data.courseTitle is string && data.courseTitle.size() <= 140)) &&
+        (!('userName' in data) || (data.userName is string && data.userName.size() <= 120)) &&
+        (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 160)) &&
+        data.amountInr is number && data.amountInr >= 0 && data.amountInr <= 10000000 &&
+        (!('amountUsd' in data) || (data.amountUsd is number && data.amountUsd >= 0 && data.amountUsd <= 1000000)) &&
+        data.status in ['paid', 'pending', 'refunded', 'failed'] &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
     }
 
     function isValidContactMessage(data) {
       return data.keys().hasAll(['id', 'name', 'email', 'message', 'status']) &&
+        data.id is string && isValidId(data.id) &&
         data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
         data.email is string && data.email.size() > 0 && data.email.size() <= 160 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+        (!('subject' in data) || (data.subject is string && data.subject.size() <= 150)) &&
         data.message is string && data.message.size() > 0 && data.message.size() <= 2000 &&
-        data.status in ['new', 'resolved'];
+        data.status in ['new', 'resolved'] &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
     }
 
-    // ---- Admins Allowlist (Read own marker only; manage via Firebase Console) ----
+    function isValidSettings(data) {
+      return data.keys().hasAll(['siteName', 'supportEmail', 'defaultCurrency']) &&
+        data.siteName is string && data.siteName.size() > 0 && data.siteName.size() <= 80 &&
+        data.supportEmail is string && data.supportEmail.size() > 0 && data.supportEmail.size() <= 160 &&
+        data.defaultCurrency in ['INR', 'USD'] &&
+        (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 240)) &&
+        (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 40)) &&
+        (!('officeAddress' in data) || (data.officeAddress is string && data.officeAddress.size() <= 300)) &&
+        (!('announcementBanner' in data) || (data.announcementBanner is string && data.announcementBanner.size() <= 300)) &&
+        (!('taxPercent' in data) || (data.taxPercent is number && data.taxPercent >= 0 && data.taxPercent <= 100)) &&
+        (!('maintenanceMode' in data) || data.maintenanceMode is bool);
+    }
+
+    // ---- Locked legacy admins collection (admin rights are token-verified Google emails only) ----
     match /admins/{adminId} {
-      allow get: if isValidId(adminId) && isOwner(adminId);
-      allow list, write: if false;
+      allow read, write: if false;
     }
 
     // ---- Public Courses Catalog ----
@@ -103,32 +170,37 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(courseId);
     }
 
-    // ---- Categories ----
+    // ---- Course Categories (Editing, Content Creation, Founder Mentorship, etc.) ----
     match /categories/{categoryId} {
       allow read: if true;
       allow create, update: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming());
       allow delete: if isAdmin() && isValidId(categoryId);
     }
 
-    // ---- User Profiles (PII isolated to owner & admins) ----
+    // ---- User Profiles (PII isolated to owner & verified Google admins) ----
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
-      // Prevent self-assigned privilege escalation on registration
+      // Students cannot self-assign admin role, suspended status, or fake referral earnings on signup
       allow create: if isValidId(userId) && isOwner(userId) && isValidUserProfile(incoming(), userId)
         && incoming().role == 'student'
-        && incoming().status == 'active';
+        && incoming().status == 'active'
+        && (!('referralEarningsInr' in incoming()) || incoming().referralEarningsInr == 0);
       allow update: if isValidId(userId) && isValidUserProfile(incoming(), userId) && (
         isAdmin() ||
         (isOwner(userId)
           && incoming().role == existing().role
           && incoming().status == existing().status
-          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'bio', 'avatarUrl', 'completedLessonIds', 'enrolledCourseIds', 'updatedAt']))
+          && incoming().email == existing().email
+          && (!('referralEarningsInr' in incoming()) || incoming().referralEarningsInr == existing().referralEarningsInr)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'phone', 'bio', 'avatarUrl', 'completedLessonIds', 'enrolledCourseIds', 'updatedAt'
+          ]))
       );
       allow delete: if isAdmin() && isValidId(userId);
     }
 
-    // ---- Orders (Scoped to owning learner & admins) ----
+    // ---- Orders (Scoped to owning learner & verified Google admins) ----
     match /orders/{orderId} {
       allow get: if isValidId(orderId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
       allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
@@ -144,15 +216,23 @@ service cloud.firestore {
     match /contactMessages/{messageId} {
       allow create: if isValidId(messageId) && isValidContactMessage(incoming())
         && incoming().status == 'new';
-      allow read, update, delete: if isAdmin() && isValidId(messageId);
+      allow get: if isAdmin() && isValidId(messageId);
+      allow list: if isAdmin();
+      allow update, delete: if isAdmin() && isValidId(messageId);
     }
 
-    // ---- Platform Settings ----
+    // ---- Platform Settings & Website Content ----
     match /settings/{settingId} {
       allow get: if settingId == 'global';
       allow list: if isAdmin();
-      allow create, update: if isAdmin() && isValidId(settingId);
+      allow create, update: if isAdmin() && isValidId(settingId) && isValidSettings(incoming());
       allow delete: if false;
+    }
+
+    // ---- Connection health check ----
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
     }
   }
 }

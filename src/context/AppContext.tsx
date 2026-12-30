@@ -1,15 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
-  INITIAL_CATEGORIES,
-  INITIAL_COURSES,
-  INITIAL_MESSAGES,
-  INITIAL_ORDERS,
   INITIAL_SETTINGS,
-  INITIAL_USERS,
 } from '../data/seedData';
 import {
-  checkIsFirebaseAdmin,
   deleteCategoryRemote,
   deleteCourseRemote,
   fetchUserProfile,
@@ -27,6 +21,8 @@ import {
   saveMessageRemote,
   saveOrderRemote,
   saveSettingsRemote,
+  seedMissingStarterCatalog,
+  signInAdminWithGoogleProvider,
   signInWithEmail,
   signInWithGoogleProvider,
   signOutCurrentUser,
@@ -37,7 +33,12 @@ import {
   updateOrderRemote,
   updateUserRemote,
 } from '../lib/dataService';
-import { auth, isFirebaseConfigured, testFirestoreConnection } from '../lib/firebase';
+import {
+  auth,
+  isFirebaseConfigured,
+  isVerifiedGoogleAdminSession,
+  testFirestoreConnection,
+} from '../lib/firebase';
 import type {
   Category,
   ContactMessage,
@@ -58,6 +59,7 @@ interface AppContextValue {
   isFirebaseLive: boolean;
   firebaseConnectionState: 'connected' | 'unconfigured' | 'offline';
   currentUser: UserProfile | null;
+  isVerifiedAdmin: boolean;
   currency: Currency;
   setCurrency: (c: Currency) => void;
   courses: Course[];
@@ -74,25 +76,29 @@ interface AppContextValue {
   login: (email: string, password: string) => Promise<UserProfile>;
   register: (name: string, email: string, password: string, phone?: string) => Promise<UserProfile>;
   loginWithGoogle: () => Promise<UserProfile>;
+  loginAdminWithGoogle: () => Promise<UserProfile>;
   logout: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   updateOwnProfile: (updates: Partial<Pick<UserProfile, 'displayName' | 'phone' | 'bio' | 'avatarUrl'>>) => Promise<void>;
   toggleLessonComplete: (lessonId: string) => Promise<void>;
+  // Admin catalog seed (non-destructive)
+  seedStarterCatalog: () => Promise<{ categoriesAdded: number; coursesAdded: number }>;
   // Course CRUD
   createCourse: (input: Omit<Course, 'id' | 'slug' | 'createdAt' | 'updatedAt'>) => Promise<Course>;
   updateCourse: (id: string, updates: Partial<Course>) => Promise<void>;
   toggleCoursePublish: (id: string) => Promise<void>;
   deleteCourse: (id: string) => Promise<void>;
   // Category CRUD
-  createCategory: (name: string, description: string) => Promise<Category>;
-  updateCategory: (id: string, name: string, description: string) => Promise<void>;
+  createCategory: (name: string, description: string, topics?: string[]) => Promise<Category>;
+  updateCategory: (id: string, name: string, description: string, topics?: string[]) => Promise<void>;
   deleteCategory: (id: string) => Promise<void>;
   // Orders & Enrollment
   createOrder: (course: Course, paymentMethod: PaymentMethod, currencyOverride?: Currency) => Promise<Order>;
   updateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void>;
-  // Users
+  // Users & Affiliates
   updateUserRole: (userUid: string, role: UserRole) => Promise<void>;
   updateUserStatus: (userUid: string, status: UserStatus) => Promise<void>;
+  updateAffiliateEarnings: (userUid: string, referralEarningsInr: number) => Promise<void>;
   // Messages
   submitContactMessage: (payload: Omit<ContactMessage, 'id' | 'status' | 'createdAt'>) => Promise<void>;
   toggleMessageStatus: (messageId: string) => Promise<void>;
@@ -108,13 +114,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     isFirebaseConfigured ? 'connected' : 'unconfigured'
   );
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [isVerifiedAdmin, setIsVerifiedAdmin] = useState(false);
   const [currency, setCurrency] = useState<Currency>('INR');
 
-  const [courses, setCourses] = useState<Course[]>(INITIAL_COURSES);
-  const [categories, setCategories] = useState<Category[]>(INITIAL_CATEGORIES);
-  const [users, setUsers] = useState<UserProfile[]>(INITIAL_USERS);
-  const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
-  const [messages, setMessages] = useState<ContactMessage[]>(INITIAL_MESSAGES);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [users, setUsers] = useState<UserProfile[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [messages, setMessages] = useState<ContactMessage[]>([]);
   const [settings, setSettings] = useState<PlatformSettings>(INITIAL_SETTINGS);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -142,7 +149,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (mounted) setFirebaseConnectionState(conn);
 
       if (!isFirebaseConfigured || !auth) {
-        const data = await loadInitialData(true);
+        const data = await loadInitialData(false);
         if (!mounted) return;
         setCourses(data.courses);
         setCategories(data.categories);
@@ -165,12 +172,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       const unsub = onAuthStateChanged(auth, async (fbUser) => {
         if (!mounted) return;
-        let isAdm = false;
+        let verifiedAdmin = false;
         if (fbUser) {
-          isAdm = await checkIsFirebaseAdmin(fbUser.uid);
-          const profile = await fetchUserProfile(fbUser.uid);
+          verifiedAdmin = isVerifiedGoogleAdminSession(fbUser);
+          setIsVerifiedAdmin(verifiedAdmin);
+          let profile: UserProfile | null = null;
+          try {
+            profile = await fetchUserProfile(fbUser.uid);
+          } catch {
+            profile = null;
+          }
           if (profile) {
-            setCurrentUser(isAdm ? { ...profile, role: 'admin' } : profile);
+            setCurrentUser({
+              ...profile,
+              role: verifiedAdmin ? 'admin' : profile.role === 'admin' ? 'student' : profile.role,
+            });
           } else {
             setCurrentUser({
               uid: fbUser.uid,
@@ -179,7 +195,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               phone: fbUser.phoneNumber || '',
               bio: '',
               avatarUrl: fbUser.photoURL || undefined,
-              role: isAdm ? 'admin' : 'student',
+              role: verifiedAdmin ? 'admin' : 'student',
               status: 'active',
               enrolledCourseIds: [],
               completedLessonIds: [],
@@ -189,10 +205,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             });
           }
         } else {
+          setIsVerifiedAdmin(false);
           setCurrentUser(null);
         }
 
-        const data = await loadInitialData(isAdm);
+        const data = await loadInitialData(verifiedAdmin);
         if (!mounted) return;
         setCourses(data.courses);
         setCategories(data.categories);
@@ -218,27 +235,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
+  const refreshData = useCallback(async (adminFlag: boolean) => {
+    const data = await loadInitialData(adminFlag);
+    setCourses(data.courses);
+    setCategories(data.categories);
+    setUsers(data.users);
+    setOrders(data.orders);
+    setMessages(data.messages);
+    setSettings(data.settings);
+  }, []);
+
   const publishedCourses = useMemo(() => courses.filter((c) => c.published), [courses]);
 
   // Auth actions
   const login = useCallback(async (email: string, password: string) => {
     const profile = await signInWithEmail(email, password);
+    setIsVerifiedAdmin(false);
     setCurrentUser(profile);
     if (isFirebaseConfigured) {
-      const data = await loadInitialData(profile.role === 'admin');
-      setCourses(data.courses);
-      setCategories(data.categories);
-      setUsers(data.users);
-      setOrders(data.orders);
-      setMessages(data.messages);
+      await refreshData(false);
     }
     notify('Welcome back', `Signed in as ${profile.displayName}`);
     return profile;
-  }, [notify]);
+  }, [notify, refreshData]);
 
   const register = useCallback(
     async (name: string, email: string, password: string, phone = '') => {
       const profile = await registerWithEmail(name, email, password, phone);
+      setIsVerifiedAdmin(false);
       setCurrentUser(profile);
       setUsers((prev) => {
         const next = prev.some((u) => u.uid === profile.uid) ? prev : [profile, ...prev];
@@ -253,27 +277,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const loginWithGoogle = useCallback(async () => {
     const profile = await signInWithGoogleProvider();
+    const verifiedAdmin = isVerifiedGoogleAdminSession(auth?.currentUser);
+    setIsVerifiedAdmin(verifiedAdmin);
     setCurrentUser(profile);
+    if (isFirebaseConfigured) {
+      await refreshData(verifiedAdmin);
+    }
     notify('Signed in with Google', `Welcome, ${profile.displayName}`);
     return profile;
-  }, [notify]);
+  }, [notify, refreshData]);
+
+  const loginAdminWithGoogle = useCallback(async () => {
+    const profile = await signInAdminWithGoogleProvider();
+    setIsVerifiedAdmin(true);
+    setCurrentUser(profile);
+    await refreshData(true);
+    notify('Admin verified', `Signed in as ${profile.email}`);
+    return profile;
+  }, [notify, refreshData]);
 
   const logout = useCallback(async () => {
     await signOutCurrentUser();
+    setIsVerifiedAdmin(false);
     setCurrentUser(null);
+    if (isFirebaseConfigured) {
+      await refreshData(false);
+    }
     notify('Signed out', 'See you soon on SKILL FLIX.', 'info');
-  }, [notify]);
+  }, [notify, refreshData]);
 
   const resetPassword = useCallback(
     async (email: string) => {
       await triggerPasswordReset(email);
-      notify(
-        'Reset link sent',
-        isFirebaseConfigured
-          ? `Check ${email} for Firebase password reset instructions.`
-          : `Preview mode: password reset simulated for ${email}.`,
-        'info'
-      );
+      notify('Reset link sent', `Check ${email} for password reset instructions.`, 'info');
     },
     [notify]
   );
@@ -316,6 +352,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     },
     [currentUser]
   );
+
+  const seedStarterCatalog = useCallback(async () => {
+    const result = await seedMissingStarterCatalog();
+    await refreshData(true);
+    notify(
+      'Starter catalog initialized',
+      `Added ${result.categoriesAdded} categories and ${result.coursesAdded} courses without modifying existing data.`
+    );
+    return result;
+  }, [notify, refreshData]);
 
   // Course CRUD
   const createCourse = useCallback(
@@ -400,12 +446,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Category CRUD
   const createCategory = useCallback(
-    async (name: string, description: string) => {
+    async (name: string, description: string, topics: string[] = []) => {
       const cat: Category = {
         id: uid('cat'),
         name: name.trim(),
         slug: slugify(name),
         description: description.trim(),
+        topics: topics.map((t) => t.trim()).filter(Boolean),
         createdAt: new Date().toISOString(),
       };
       await saveCategoryRemote(cat);
@@ -421,10 +468,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const updateCategory = useCallback(
-    async (id: string, name: string, description: string) => {
+    async (id: string, name: string, description: string, topics?: string[]) => {
       const existing = categories.find((c) => c.id === id);
       if (!existing) return;
-      const updated: Category = { ...existing, name: name.trim(), slug: slugify(name), description: description.trim() };
+      const updated: Category = {
+        ...existing,
+        name: name.trim(),
+        slug: slugify(name),
+        description: description.trim(),
+        topics: topics !== undefined ? topics.map((t) => t.trim()).filter(Boolean) : existing.topics,
+      };
       await saveCategoryRemote(updated);
       setCategories((prev) => {
         const next = prev.map((c) => (c.id === id ? updated : c));
@@ -511,7 +564,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [notify]
   );
 
-  // User Admin Actions
+  // User & Affiliate Admin Actions
   const updateUserRole = useCallback(
     async (userUid: string, role: UserRole) => {
       await updateUserRemote(userUid, { role });
@@ -520,12 +573,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         persistLocalUsers(next);
         return next;
       });
-      if (currentUser?.uid === userUid) {
-        setCurrentUser({ ...currentUser, role });
-      }
       notify('Role updated', `User role set to ${role}.`);
     },
-    [currentUser, notify]
+    [notify]
   );
 
   const updateUserStatus = useCallback(
@@ -537,6 +587,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return next;
       });
       notify('Account status updated', `User is now ${status}.`, 'info');
+    },
+    [notify]
+  );
+
+  const updateAffiliateEarnings = useCallback(
+    async (userUid: string, referralEarningsInr: number) => {
+      const safeVal = Math.max(0, Number(referralEarningsInr) || 0);
+      await updateUserRemote(userUid, { referralEarningsInr: safeVal });
+      setUsers((prev) => {
+        const next = prev.map((u) =>
+          u.uid === userUid ? { ...u, referralEarningsInr: safeVal } : u
+        );
+        persistLocalUsers(next);
+        return next;
+      });
+      notify('Affiliate balance updated', `Earnings set to ₹${safeVal.toLocaleString('en-IN')}.`);
     },
     [notify]
   );
@@ -585,7 +651,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setSettings(merged);
       persistLocalSettings(merged);
       if (updates.defaultCurrency) setCurrency(updates.defaultCurrency);
-      notify('Settings saved', 'Platform preferences updated.');
+      notify('Settings saved', 'Website content and preferences updated.');
     },
     [settings, notify]
   );
@@ -596,6 +662,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       isFirebaseLive: isFirebaseConfigured,
       firebaseConnectionState,
       currentUser,
+      isVerifiedAdmin,
       currency,
       setCurrency,
       courses,
@@ -611,10 +678,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       login,
       register,
       loginWithGoogle,
+      loginAdminWithGoogle,
       logout,
       resetPassword,
       updateOwnProfile,
       toggleLessonComplete,
+      seedStarterCatalog,
       createCourse,
       updateCourse,
       toggleCoursePublish,
@@ -626,6 +695,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       updateOrderStatus,
       updateUserRole,
       updateUserStatus,
+      updateAffiliateEarnings,
       submitContactMessage,
       toggleMessageStatus,
       updateSettings,
@@ -634,6 +704,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       loading,
       firebaseConnectionState,
       currentUser,
+      isVerifiedAdmin,
       currency,
       courses,
       publishedCourses,
@@ -648,10 +719,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       login,
       register,
       loginWithGoogle,
+      loginAdminWithGoogle,
       logout,
       resetPassword,
       updateOwnProfile,
       toggleLessonComplete,
+      seedStarterCatalog,
       createCourse,
       updateCourse,
       toggleCoursePublish,
@@ -663,6 +736,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       updateOrderStatus,
       updateUserRole,
       updateUserStatus,
+      updateAffiliateEarnings,
       submitContactMessage,
       toggleMessageStatus,
       updateSettings,

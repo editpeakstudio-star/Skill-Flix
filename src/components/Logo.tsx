@@ -3,30 +3,57 @@ import React from 'react';
 interface LogoProps {
   variant?: 'dark' | 'light';
   size?: 'sm' | 'md' | 'lg';
+  showTagline?: boolean;
   className?: string;
 }
 
-export const Logo: React.FC<LogoProps> = ({ variant = 'dark', size = 'md', className = '' }) => {
-  const iconSize = size === 'sm' ? 'h-7 w-7' : size === 'lg' ? 'h-10 w-10' : 'h-8 w-8';
-  const textSize = size === 'sm' ? 'text-base' : size === 'lg' ? 'text-2xl' : 'text-lg';
-  const primaryText = variant === 'dark' ? 'text-white' : 'text-slate-900';
+export const Logo: React.FC<LogoProps> = ({
+  variant = 'dark',
+  size = 'md',
+  showTagline = false,
+  className = '',
+}) => {
+  const iconSize = size === 'sm' ? 'h-8 w-8' : size === 'lg' ? 'h-11 w-11' : 'h-9 w-9';
+  const textSize = size === 'sm' ? 'text-base' : size === 'lg' ? 'text-2xl' : 'text-[1.22rem]';
+  const primaryText = variant === 'dark' ? 'text-white' : 'text-[#0E0A1F]';
+  const flixClass = variant === 'dark' ? 'text-brand-light-gradient' : 'text-brand-gradient';
+  const taglineColor = variant === 'dark' ? 'text-purple-200/80' : 'text-slate-500';
 
   return (
     <span className={`inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 select-none ${className}`}>
-      <svg className={`${iconSize} shrink-0`} viewBox="0 0 40 40" fill="none" aria-hidden="true">
+      <svg className={`${iconSize} shrink-0 drop-shadow-[0_4px_12px_rgba(168,85,247,0.5)]`} viewBox="0 0 44 44" fill="none" aria-hidden="true">
         <defs>
-          <linearGradient id="sf-logo-grad" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FF2E54" />
-            <stop offset="100%" stopColor="#FF6B35" />
+          <linearGradient id="sf-play-outer" x1="6" y1="5" x2="38" y2="39" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#D8B4FE" />
+            <stop offset="45%" stopColor="#9333EA" />
+            <stop offset="100%" stopColor="#6D28D9" />
+          </linearGradient>
+          <linearGradient id="sf-play-inner" x1="12" y1="12" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
+            <stop offset="100%" stopColor="#E9D5FF" stopOpacity="0.5" />
           </linearGradient>
         </defs>
-        <rect width="40" height="40" rx="10" fill={variant === 'dark' ? '#121829' : '#0B0F1A'} />
-        <rect x="1" y="1" width="38" height="38" rx="9" stroke="url(#sf-logo-grad)" strokeOpacity="0.55" strokeWidth="1.5" />
-        <path d="M13 10.5L30.5 20L13 29.5V10.5Z" fill="url(#sf-logo-grad)" />
-        <path d="M13 10.5L21.75 15.25L13 20V10.5Z" fill="#FFFFFF" fillOpacity="0.22" />
+        <path
+          d="M11 8.5L36.5 22L11 35.5V8.5Z"
+          fill="url(#sf-play-outer)"
+          stroke="url(#sf-play-outer)"
+          strokeWidth="6"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M15.5 16.5L26.5 22L15.5 27.5V16.5Z"
+          fill="url(#sf-play-inner)"
+        />
       </svg>
-      <span className={`font-display font-bold tracking-tight ${textSize} ${primaryText}`}>
-        SKILL <span className="text-brand-gradient">FLIX</span>
+      <span className="flex flex-col leading-none">
+        <span className={`font-display font-bold tracking-tight ${textSize} ${primaryText}`}>
+          Skill <span className={flixClass}>Flix</span>
+        </span>
+        {showTagline && (
+          <span className={`mt-1 text-[10px] font-medium tracking-[0.04em] ${taglineColor}`}>
+            Learn • Practice • Grow
+          </span>
+        )}
       </span>
     </span>
   );

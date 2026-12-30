@@ -6,19 +6,24 @@
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-sf-void: #070912;
-  --color-sf-midnight: #0D111E;
-  --color-sf-surface: #121829;
-  --color-sf-elevated: #171F33;
-  --color-sf-crimson: #FF2E54;
-  --color-sf-coral: #FF6B35;
-  --color-sf-indigo: #6366F1;
+  --color-sf-deep: #140430;
+  --color-sf-royal: #2A0A6D;
+  --color-sf-violet: #6D28D9;
+  --color-sf-electric: #7B1FFE;
+  --color-sf-lilac: #A855F7;
+  --color-sf-lavender: #F6F2FF;
+  --color-sf-ink: #0E0A1F;
 }
 
 @layer base {
   html {
     scroll-behavior: smooth;
     font-family: var(--font-sans);
+    overflow-x: hidden;
+  }
+
+  body {
+    overflow-x: hidden;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -35,15 +40,60 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Primary Skill Flix Purple-Violet Gradients */
 .text-brand-gradient {
-  background: linear-gradient(110deg, #FF2E54 0%, #FF6B35 100%);
+  background: linear-gradient(105deg, #7B1FFE 0%, #A855F7 55%, #C026D3 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.text-brand-light-gradient {
+  background: linear-gradient(105deg, #E9D5FF 0%, #C084FC 55%, #A78BFA 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
 .bg-brand-gradient {
-  background: linear-gradient(110deg, #FF2E54 0%, #FF6B35 100%);
+  background: linear-gradient(110deg, #7B1FFE 0%, #9333EA 60%, #6D28D9 100%);
+}
+
+.bg-hero-royal {
+  background:
+    radial-gradient(circle at 50% 28%, rgba(139, 92, 246, 0.55) 0%, rgba(109, 40, 217, 0.18) 38%, transparent 66%),
+    radial-gradient(circle at 12% 18%, rgba(168, 85, 247, 0.32) 0%, transparent 42%),
+    radial-gradient(circle at 88% 22%, rgba(99, 102, 241, 0.28) 0%, transparent 40%),
+    linear-gradient(180deg, #160434 0%, #2C0B72 48%, #4F16C6 100%);
+}
+
+.bg-affiliate-royal {
+  background:
+    radial-gradient(circle at 82% 20%, rgba(168, 85, 247, 0.32) 0%, transparent 46%),
+    radial-gradient(circle at 15% 85%, rgba(123, 31, 254, 0.35) 0%, transparent 48%),
+    linear-gradient(135deg, #0E0421 0%, #1F084F 52%, #381082 100%);
+}
+
+.glass-light {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(123, 31, 254, 0.12);
+}
+
+.glass-dark {
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.shadow-violet-glow {
+  box-shadow: 0 12px 32px -8px rgba(123, 31, 254, 0.5);
+}
+
+.shadow-card-soft {
+  box-shadow: 0 14px 42px -18px rgba(76, 29, 149, 0.16);
 }
 
 .text-balance {
@@ -53,7 +103,7 @@
 @keyframes fadeSlideIn {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -61,12 +111,66 @@
   }
 }
 
+@keyframes sfFloatA {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-6deg); }
+  50% { transform: translate3d(0, -10px, 0) rotate(-3deg); }
+}
+
+@keyframes sfFloatB {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(8deg); }
+  50% { transform: translate3d(0, -12px, 0) rotate(4deg); }
+}
+
+@keyframes sfFloatC {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-8deg); }
+  50% { transform: translate3d(0, 8px, 0) rotate(-5deg); }
+}
+
+@keyframes sfFloatD {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(10deg); }
+  50% { transform: translate3d(0, 9px, 0) rotate(6deg); }
+}
+
+@keyframes sfPulseRing {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 0.9; transform: scale(1.025); }
+}
+
 .animate-fade-slide {
-  animation: fadeSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-float-a {
+  animation: sfFloatA 5.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-float-b {
+  animation: sfFloatB 5.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-float-c {
+  animation: sfFloatC 6.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-float-d {
+  animation: sfFloatD 5.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-ring-glow {
+  animation: sfPulseRing 4.5s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-fade-slide {
+  .animate-fade-slide,
+  .animate-float-a,
+  .animate-float-b,
+  .animate-float-c,
+  .animate-float-d,
+  .animate-ring-glow {
     animation: none;
   }
   html {
@@ -74,7 +178,6 @@
   }
 }
 
-/* Subtle custom scrollbars for admin tables and drawers */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -83,9 +186,9 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
+  background: rgba(123, 31, 254, 0.25);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.42);
+  background: rgba(123, 31, 254, 0.45);
 }

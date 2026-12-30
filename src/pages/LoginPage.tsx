@@ -21,8 +21,8 @@ export const LoginPage: React.FC = () => {
     setError('');
     setSubmitting(true);
     try {
-      const profile = await login(email, password);
-      navigate(profile.role === 'admin' && from === '/dashboard' ? '/admin' : from, { replace: true });
+      await login(email, password);
+      navigate(from === '/admin' ? '/dashboard' : from, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in.');
     } finally {
@@ -33,8 +33,8 @@ export const LoginPage: React.FC = () => {
   const handleGoogle = async () => {
     setError('');
     try {
-      const profile = await loginWithGoogle();
-      navigate(profile.role === 'admin' ? '/admin' : from, { replace: true });
+      await loginWithGoogle();
+      navigate(from === '/admin' ? '/dashboard' : from, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Google Sign-In failed.');
     }
@@ -53,40 +53,42 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-[calc(100vh-64px)] items-center justify-center bg-[#070912] px-5 py-14">
-      <div className="w-full max-w-md rounded-2xl border border-white/[0.1] bg-[#121829] p-7 sm:p-8">
+    <div className="flex min-h-[calc(100vh-68px)] items-center justify-center bg-hero-royal px-5 py-14">
+      <div className="w-full max-w-md rounded-3xl border border-white/20 bg-white/95 p-7 shadow-[0_24px_70px_-15px_rgba(16,4,46,0.55)] backdrop-blur-xl sm:p-8">
         <div className="text-center">
-          <Logo variant="dark" size="md" />
-          <h1 className="mt-5 font-display text-2xl font-bold text-white">Welcome Back</h1>
-          <p className="mt-1 text-sm text-slate-400">Sign in to continue your SKILL FLIX learning journey.</p>
+          <div className="inline-block">
+            <Logo variant="light" size="md" showTagline />
+          </div>
+          <h1 className="mt-5 font-display text-2xl font-bold text-[#0E0A1F]">Welcome Back</h1>
+          <p className="mt-1 text-sm text-slate-600">Sign in to continue your Skill Flix journey.</p>
         </div>
 
         {error && (
-          <div className="mt-5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
+          <div className="mt-5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label className="block text-xs font-medium text-slate-300">Email Address</label>
+            <label className="block text-xs font-semibold text-slate-700">Email Address</label>
             <input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#070912] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-[#FF6B35] focus:outline-none"
+              className="mt-1.5 w-full rounded-2xl border border-purple-200 bg-[#FBF9FF] px-4 py-2.5 text-sm text-[#0E0A1F] placeholder:text-slate-400 focus:border-[#7B1FFE] focus:outline-none"
             />
           </div>
 
           <div>
             <div className="flex items-center justify-between">
-              <label className="block text-xs font-medium text-slate-300">Password</label>
+              <label className="block text-xs font-semibold text-slate-700">Password</label>
               <button
                 type="button"
                 onClick={handleReset}
-                className="text-xs font-medium text-[#FF6B35] hover:underline"
+                className="text-xs font-semibold text-[#7B1FFE] hover:underline"
               >
                 Forgot password?
               </button>
@@ -98,13 +100,13 @@ export const LoginPage: React.FC = () => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
-                className="w-full rounded-lg border border-white/10 bg-[#070912] px-3.5 py-2.5 pr-10 text-sm text-white placeholder:text-slate-500 focus:border-[#FF6B35] focus:outline-none"
+                className="w-full rounded-2xl border border-purple-200 bg-[#FBF9FF] px-4 py-2.5 pr-10 text-sm text-[#0E0A1F] placeholder:text-slate-400 focus:border-[#7B1FFE] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowPass((p) => !p)}
                 aria-label={showPass ? 'Hide password' : 'Show password'}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#2A0A6D]"
               >
                 {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -114,7 +116,7 @@ export const LoginPage: React.FC = () => {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-lg bg-brand-gradient py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+            className="w-full rounded-full bg-brand-gradient py-3 text-sm font-bold text-white shadow-violet-glow transition-transform hover:-translate-y-0.5 disabled:opacity-60"
           >
             {submitting ? 'Signing in...' : 'Sign In'}
           </button>
@@ -124,44 +126,16 @@ export const LoginPage: React.FC = () => {
           <button
             type="button"
             onClick={handleGoogle}
-            className="mt-3 w-full rounded-lg border border-white/15 bg-white/[0.04] py-2.5 text-sm font-medium text-white hover:bg-white/[0.08] transition-colors"
+            className="mt-3 w-full rounded-full border border-purple-200 bg-white py-2.5 text-sm font-semibold text-[#2A0A6D] transition-colors hover:bg-purple-50"
           >
             Continue with Google
           </button>
         )}
 
-        {!isFirebaseLive && (
-          <div className="mt-5 rounded-xl border border-white/[0.08] bg-[#0D111E] p-3.5 text-xs text-slate-400 space-y-1.5">
-            <p className="font-semibold text-slate-200">Quick Preview Accounts</p>
-            <div className="flex flex-wrap gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setEmail('riya.verma@example.com');
-                  setPassword('preview-pass');
-                }}
-                className="rounded-md bg-white/[0.07] px-2.5 py-1 text-slate-200 hover:bg-white/[0.14]"
-              >
-                Student Demo
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEmail('admin@skillflix.academy');
-                  setPassword('preview-admin');
-                }}
-                className="rounded-md bg-[#FF2E54]/15 px-2.5 py-1 text-[#FF6B35] hover:bg-[#FF2E54]/25"
-              >
-                Admin Demo
-              </button>
-            </div>
-          </div>
-        )}
-
-        <p className="mt-6 text-center text-xs text-slate-400">
+        <p className="mt-6 text-center text-xs text-slate-600">
           Don’t have an account?{' '}
-          <Link to="/register" className="font-semibold text-white hover:text-[#FF6B35]">
-            Register Now
+          <Link to="/register" className="font-bold text-[#7B1FFE] hover:underline">
+            Sign Up Free
           </Link>
         </p>
       </div>
