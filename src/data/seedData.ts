@@ -32,6 +32,10 @@ export const INITIAL_SETTINGS: PlatformSettings = {
   taxPercent: 0,
   announcementBanner: 'New cohort modules added across AI & Automation Pro — lifetime updates included.',
   maintenanceMode: false,
+  siteUrl: '',
+  defaultCommissionRate: 50,
+  attributionWindowDays: 30,
+  affiliateProgramEnabled: true,
 };
 
 export const INITIAL_CATEGORIES: Category[] = [

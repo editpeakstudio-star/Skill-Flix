@@ -46,6 +46,7 @@ import {
   OperationType,
   storage,
 } from './firebase';
+import { recordSignupReferral } from './affiliateService';
 
 const STORAGE_KEYS = {
   courses: 'skillflix_courses_v2',
@@ -331,6 +332,7 @@ export async function registerWithEmail(
 
   try {
     await setDoc(doc(db, 'users', cred.user.uid), newUser);
+    await recordSignupReferral(newUser);
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `users/${cred.user.uid}`);
   }
@@ -369,6 +371,7 @@ export async function signInWithGoogleProvider(): Promise<UserProfile> {
     createdAt: new Date().toISOString(),
   };
   await setDoc(doc(db, 'users', cred.user.uid), newUser);
+  await recordSignupReferral(newUser);
   return isAdm ? { ...newUser, role: 'admin' } : newUser;
 }
 

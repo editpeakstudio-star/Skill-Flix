@@ -44,6 +44,7 @@ import { configuredProjectId, isAuthorizedAdminEmail } from '../../lib/firebase'
 import type { AdminTab, Category, Course, OrderStatus, UserRole } from '../../types';
 import { Logo } from '../../components/Logo';
 import { AdminCourseModal } from './AdminCourseModal';
+import { AdminAffiliateManager } from './AdminAffiliateManager';
 
 const NAV_ITEMS: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
@@ -95,7 +96,6 @@ export const AdminDashboardPage: React.FC = () => {
     updateOrderStatus,
     updateUserRole,
     updateUserStatus,
-    updateAffiliateEarnings,
     toggleMessageStatus,
     updateSettings,
     seedStarterCatalog,
@@ -147,7 +147,6 @@ export const AdminDashboardPage: React.FC = () => {
 
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | OrderStatus>('all');
-  const [affiliateDrafts, setAffiliateDrafts] = useState<Record<string, string>>({});
 
   // Settings form state
   const [settingsDraft, setSettingsDraft] = useState(settings);
@@ -1065,90 +1064,7 @@ export const AdminDashboardPage: React.FC = () => {
           )}
 
           {/* ---- AFFILIATES TAB ---- */}
-          {activeTab === 'affiliates' && (
-            <div className="space-y-6">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div className={`${cardSurface} p-5`}>
-                  <p className="text-xs text-slate-500">Total Affiliate Partners</p>
-                  <p className="mt-2 font-display text-2xl font-bold tabular-nums">
-                    {affiliatePartners.length}
-                  </p>
-                </div>
-                <div className={`${cardSurface} p-5`}>
-                  <p className="text-xs text-slate-500">Total Affiliate Earnings Credited</p>
-                  <p className="mt-2 font-display text-2xl font-bold tabular-nums">
-                    ₹{totalAffiliateEarningsInr.toLocaleString('en-IN')}
-                  </p>
-                </div>
-                <div className={`${cardSurface} p-5`}>
-                  <p className="text-xs text-slate-500">Active Earners</p>
-                  <p className="mt-2 font-display text-2xl font-bold tabular-nums">
-                    {affiliatePartners.filter((u) => (u.referralEarningsInr || 0) > 0).length}
-                  </p>
-                </div>
-              </div>
-
-              <div className={`${cardSurface} overflow-hidden`}>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="border-b border-slate-200 dark:border-white/[0.08] text-xs text-slate-500">
-                      <tr>
-                        <th className="px-5 py-3 font-medium">Partner</th>
-                        <th className="px-5 py-3 font-medium">Email</th>
-                        <th className="px-5 py-3 font-medium">Referral Code</th>
-                        <th className="px-5 py-3 font-medium">Earnings (INR)</th>
-                        <th className="px-5 py-3 text-right font-medium">Update</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
-                      {affiliatePartners.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="px-5 py-8 text-center text-xs text-slate-500">
-                            No affiliate partners registered yet.
-                          </td>
-                        </tr>
-                      ) : (
-                        affiliatePartners.map((p) => {
-                          const draftVal =
-                            affiliateDrafts[p.uid] ?? String(p.referralEarningsInr || 0);
-                          return (
-                            <tr key={p.uid}>
-                              <td className="px-5 py-3.5 font-semibold">{p.displayName}</td>
-                              <td className="px-5 py-3.5 text-slate-500">{p.email}</td>
-                              <td className="px-5 py-3.5 font-mono text-xs">{p.referralCode}</td>
-                              <td className="px-5 py-3.5">
-                                <input
-                                  type="number"
-                                  min={0}
-                                  value={draftVal}
-                                  onChange={(e) =>
-                                    setAffiliateDrafts((prev) => ({
-                                      ...prev,
-                                      [p.uid]: e.target.value,
-                                    }))
-                                  }
-                                  className="w-32 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#070912] px-2.5 py-1.5 text-xs font-mono tabular-nums"
-                                />
-                              </td>
-                              <td className="px-5 py-3.5 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => updateAffiliateEarnings(p.uid, Number(draftVal))}
-                                  className="rounded-md bg-brand-gradient px-3 py-1.5 text-xs font-semibold text-white"
-                                >
-                                  Save
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          )}
+          {activeTab === 'affiliates' && <AdminAffiliateManager />}
 
           {/* ---- ORDERS TAB ---- */}
           {activeTab === 'orders' && (
@@ -1200,12 +1116,24 @@ export const AdminDashboardPage: React.FC = () => {
                     <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
                       {filteredOrders.map((ord) => (
                         <tr key={ord.id}>
-                          <td className="px-5 py-3.5 font-mono text-xs tabular-nums">{ord.orderNumber}</td>
+                          <td className="px-5 py-3.5 font-mono text-xs tabular-nums">
+                            <p>{ord.orderNumber}</p>
+                            {ord.referralCode && (
+                              <span className="mt-1 inline-block rounded bg-[#7B1FFE]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#6D28D9] dark:text-purple-300">
+                                Ref: {ord.referralCode}
+                              </span>
+                            )}
+                          </td>
                           <td className="px-5 py-3.5">
                             <p className="font-medium">{ord.userName}</p>
                             <p className="text-xs text-slate-500">{ord.userEmail}</p>
                           </td>
-                          <td className="px-5 py-3.5 font-medium">{ord.courseTitle}</td>
+                          <td className="px-5 py-3.5 font-medium">
+                            <p>{ord.courseTitle}</p>
+                            {ord.paymentNote && (
+                              <p className="text-[11px] font-mono text-slate-500">UTR/Ref: {ord.paymentNote}</p>
+                            )}
+                          </td>
                           <td className="px-5 py-3.5 text-xs text-slate-500 tabular-nums">
                             {new Date(ord.createdAt).toLocaleDateString()}
                           </td>

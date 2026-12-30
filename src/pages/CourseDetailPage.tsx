@@ -24,6 +24,7 @@ export const CourseDetailPage: React.FC = () => {
 
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('UPI');
+  const [paymentNote, setPaymentNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const course = useMemo(
@@ -63,11 +64,12 @@ export const CourseDetailPage: React.FC = () => {
   const handleConfirmPayment = async () => {
     setSubmitting(true);
     try {
-      await createOrder(course, paymentMethod, currency);
+      await createOrder(course, paymentMethod, currency, paymentNote);
+      setPaymentNote('');
       setCheckoutOpen(false);
       navigate('/dashboard');
     } catch (err) {
-      notify('Checkout failed', err instanceof Error ? err.message : 'Unable to complete order.', 'error');
+      notify('Order submission failed', err instanceof Error ? err.message : 'Unable to submit order.', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -285,17 +287,31 @@ export const CourseDetailPage: React.FC = () => {
               </div>
             </div>
 
-            <p className="mt-4 text-xs leading-relaxed text-slate-500">
-              Creates a real enrollment order linked to your account and updates Admin Sales Analytics immediately.
-            </p>
+            <div className="mt-4">
+              <label className="block text-xs font-semibold text-slate-700">
+                Payment Reference / UTR (optional)
+              </label>
+              <input
+                type="text"
+                maxLength={120}
+                value={paymentNote}
+                onChange={(e) => setPaymentNote(e.target.value)}
+                placeholder="Enter transaction ID after paying"
+                className="mt-1.5 w-full rounded-2xl border border-purple-200 bg-[#FBF9FF] px-3.5 py-2.5 text-xs text-[#0E0A1F] placeholder:text-slate-400 focus:border-[#7B1FFE] focus:outline-none"
+              />
+            </div>
+
+            <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-800">
+              No live payment gateway (Razorpay/Stripe) is connected yet. Your order is saved as <strong>Pending Verification</strong> — course access and any eligible affiliate commission are activated only after payment is verified.
+            </div>
 
             <button
               type="button"
               disabled={submitting}
               onClick={handleConfirmPayment}
-              className="mt-6 w-full rounded-full bg-brand-gradient px-5 py-3.5 text-sm font-bold text-white shadow-violet-glow disabled:opacity-60"
+              className="mt-5 w-full rounded-full bg-brand-gradient px-5 py-3.5 text-sm font-bold text-white shadow-violet-glow disabled:opacity-60"
             >
-              {submitting ? 'Confirming Order...' : `Confirm & Unlock · ${displayPrice}`}
+              {submitting ? 'Submitting Order...' : `Submit Order for Verification · ${displayPrice}`}
             </button>
           </div>
         </div>

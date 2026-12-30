@@ -7,7 +7,7 @@ import { Logo } from './Logo';
 const DESKTOP_LINKS = [
   { to: '/courses', label: 'Courses' },
   { to: '/about', label: 'About' },
-  { to: '/income-sources', label: 'Affiliate' },
+  { to: '/affiliate', label: 'Affiliate' },
   { to: '/contact', label: 'Contact' },
 ];
 

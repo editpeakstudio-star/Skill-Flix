@@ -3,7 +3,8 @@ rules_version = '2';
 // SKILL FLIX PRO - Hardened Firestore Security Rules
 // Project: skill-flix-pro
 // Only the two verified Google Sign-In administrator emails below may perform
-// admin operations. All checks are enforced server-side by Firestore Security Rules.
+// admin operations. Affiliate commissions, payouts, order verification, and
+// referral status changes are strictly enforced server-side here.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -16,6 +17,10 @@ service cloud.firestore {
     // ---- Global Security Helpers ----
     function isValidId(id) {
       return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidReferralCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 20 && code.matches('^[A-Z0-9]+$');
     }
 
     function incoming() {
@@ -127,8 +132,16 @@ service cloud.firestore {
         (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 160)) &&
         data.amountInr is number && data.amountInr >= 0 && data.amountInr <= 10000000 &&
         (!('amountUsd' in data) || (data.amountUsd is number && data.amountUsd >= 0 && data.amountUsd <= 1000000)) &&
+        (!('currency' in data) || (data.currency in ['INR', 'USD'])) &&
+        (!('paymentMethod' in data) || (data.paymentMethod in ['UPI', 'Card', 'NetBanking', 'Wallet'])) &&
+        (!('transactionRef' in data) || (data.transactionRef is string && data.transactionRef.size() <= 120)) &&
+        (!('paymentNote' in data) || (data.paymentNote is string && data.paymentNote.size() <= 240)) &&
+        (!('affiliateId' in data) || (data.affiliateId is string && data.affiliateId.size() <= 128)) &&
+        (!('referralCode' in data) || (data.referralCode is string && (data.referralCode == '' || isValidReferralCode(data.referralCode)))) &&
+        (!('referralClickId' in data) || (data.referralClickId is string && data.referralClickId.size() <= 128)) &&
         data.status in ['paid', 'pending', 'refunded', 'failed'] &&
-        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
     }
 
     function isValidContactMessage(data) {
@@ -153,10 +166,151 @@ service cloud.firestore {
         (!('officeAddress' in data) || (data.officeAddress is string && data.officeAddress.size() <= 300)) &&
         (!('announcementBanner' in data) || (data.announcementBanner is string && data.announcementBanner.size() <= 300)) &&
         (!('taxPercent' in data) || (data.taxPercent is number && data.taxPercent >= 0 && data.taxPercent <= 100)) &&
-        (!('maintenanceMode' in data) || data.maintenanceMode is bool);
+        (!('maintenanceMode' in data) || data.maintenanceMode is bool) &&
+        (!('siteUrl' in data) || (data.siteUrl is string && data.siteUrl.size() <= 300 && isSafeUrlValue(data.siteUrl))) &&
+        (!('defaultCommissionRate' in data) || (data.defaultCommissionRate is number && data.defaultCommissionRate >= 0 && data.defaultCommissionRate <= 100)) &&
+        (!('attributionWindowDays' in data) || (data.attributionWindowDays is number && data.attributionWindowDays >= 1 && data.attributionWindowDays <= 365)) &&
+        (!('affiliateProgramEnabled' in data) || data.affiliateProgramEnabled is bool);
     }
 
-    // ---- Locked legacy admins collection (admin rights are token-verified Google emails only) ----
+    function isValidAffiliate(data, affiliateId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'userName', 'userEmail', 'referralCode',
+          'referralUrl', 'status', 'commissionRate', 'customRateEnabled'
+        ]) &&
+        data.id == affiliateId &&
+        data.userId == affiliateId &&
+        data.userName is string && data.userName.size() > 0 && data.userName.size() <= 100 &&
+        data.userEmail is string && data.userEmail.size() > 0 && data.userEmail.size() <= 160 &&
+        isValidReferralCode(data.referralCode) &&
+        data.referralUrl is string && data.referralUrl.size() > 0 && data.referralUrl.size() <= 400 && isSafeUrlValue(data.referralUrl) &&
+        data.status in ['pending', 'active', 'suspended', 'rejected'] &&
+        data.commissionRate is number && data.commissionRate >= 0 && data.commissionRate <= 100 &&
+        data.customRateEnabled is bool &&
+        (!('payoutDetails' in data) || (data.payoutDetails is string && data.payoutDetails.size() <= 240)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidReferralCodeDoc(data, code) {
+      return data.keys().hasAll(['code', 'affiliateId', 'status']) &&
+        data.code == code &&
+        isValidReferralCode(code) &&
+        data.affiliateId is string && isValidId(data.affiliateId) &&
+        data.status in ['pending', 'active', 'suspended', 'rejected'] &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    function isValidReferralClick(data, clickId) {
+      return data.keys().hasAll(['id', 'affiliateId', 'referralCode', 'visitorId', 'isUnique', 'createdAt']) &&
+        data.id == clickId &&
+        isValidId(clickId) &&
+        data.affiliateId is string && isValidId(data.affiliateId) &&
+        isValidReferralCode(data.referralCode) &&
+        data.visitorId is string && data.visitorId.size() > 0 && data.visitorId.size() <= 128 &&
+        data.isUnique is bool &&
+        (!('isUniqueForCourse' in data) || data.isUniqueForCourse is bool) &&
+        (!('courseId' in data) || (data.courseId is string && data.courseId.size() <= 128)) &&
+        (!('courseSlug' in data) || (data.courseSlug is string && data.courseSlug.size() <= 140)) &&
+        (!('courseTitle' in data) || (data.courseTitle is string && data.courseTitle.size() <= 140)) &&
+        (!('landingPath' in data) || (data.landingPath is string && data.landingPath.size() <= 240)) &&
+        (!('referrerUrl' in data) || (data.referrerUrl is string && data.referrerUrl.size() <= 500)) &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidReferral(data, referredUserId) {
+      return data.keys().hasAll(['id', 'referredUserId', 'referredUserName', 'affiliateId', 'referralCode', 'createdAt']) &&
+        data.id == referredUserId &&
+        data.referredUserId == referredUserId &&
+        data.referredUserName is string && data.referredUserName.size() > 0 && data.referredUserName.size() <= 100 &&
+        data.affiliateId is string && isValidId(data.affiliateId) &&
+        isValidReferralCode(data.referralCode) &&
+        (!('clickId' in data) || (data.clickId is string && data.clickId.size() <= 128)) &&
+        (!('courseId' in data) || (data.courseId is string && data.courseId.size() <= 128)) &&
+        (!('courseSlug' in data) || (data.courseSlug is string && data.courseSlug.size() <= 140)) &&
+        (!('courseTitle' in data) || (data.courseTitle is string && data.courseTitle.size() <= 140)) &&
+        (!('attributionWindowDays' in data) || (data.attributionWindowDays is number && data.attributionWindowDays >= 1 && data.attributionWindowDays <= 365)) &&
+        (!('attributedAt' in data) || (data.attributedAt is string && data.attributedAt.size() <= 64)) &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidAffiliateOrder(data, orderId) {
+      return data.keys().hasAll([
+          'id', 'orderId', 'orderNumber', 'affiliateId', 'referralCode',
+          'referredUserId', 'courseId', 'orderAmountInr', 'paymentStatus',
+          'commissionRate', 'commissionAmountInr'
+        ]) &&
+        data.id == orderId &&
+        data.orderId == orderId &&
+        data.orderNumber is string && data.orderNumber.size() > 0 && data.orderNumber.size() <= 40 &&
+        data.affiliateId is string && isValidId(data.affiliateId) &&
+        isValidReferralCode(data.referralCode) &&
+        (!('clickId' in data) || (data.clickId is string && data.clickId.size() <= 128)) &&
+        data.referredUserId is string && isValidId(data.referredUserId) &&
+        (!('referredUserName' in data) || (data.referredUserName is string && data.referredUserName.size() <= 100)) &&
+        data.courseId is string && isValidId(data.courseId) &&
+        (!('courseTitle' in data) || (data.courseTitle is string && data.courseTitle.size() <= 140)) &&
+        data.orderAmountInr is number && data.orderAmountInr >= 0 && data.orderAmountInr <= 10000000 &&
+        (!('orderAmountUsd' in data) || (data.orderAmountUsd is number && data.orderAmountUsd >= 0 && data.orderAmountUsd <= 1000000)) &&
+        (!('currency' in data) || (data.currency in ['INR', 'USD'])) &&
+        data.paymentStatus in ['paid', 'pending', 'refunded', 'failed'] &&
+        data.commissionRate is number && data.commissionRate >= 0 && data.commissionRate <= 100 &&
+        data.commissionAmountInr is number && data.commissionAmountInr >= 0 && data.commissionAmountInr <= 10000000 &&
+        (!('purchasedAt' in data) || (data.purchasedAt is string && data.purchasedAt.size() <= 64)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidCommission(data, commissionId) {
+      return data.keys().hasAll([
+          'id', 'orderId', 'affiliateOrderId', 'affiliateId', 'referralCode',
+          'courseId', 'orderAmountInr', 'commissionRate', 'commissionAmountInr', 'status'
+        ]) &&
+        data.id == commissionId &&
+        data.orderId == commissionId &&
+        data.affiliateOrderId == commissionId &&
+        (!('orderNumber' in data) || (data.orderNumber is string && data.orderNumber.size() <= 40)) &&
+        data.affiliateId is string && isValidId(data.affiliateId) &&
+        isValidReferralCode(data.referralCode) &&
+        (!('referredUserId' in data) || (data.referredUserId is string && data.referredUserId.size() <= 128)) &&
+        (!('referredUserName' in data) || (data.referredUserName is string && data.referredUserName.size() <= 100)) &&
+        data.courseId is string && isValidId(data.courseId) &&
+        (!('courseTitle' in data) || (data.courseTitle is string && data.courseTitle.size() <= 140)) &&
+        data.orderAmountInr is number && data.orderAmountInr >= 0 && data.orderAmountInr <= 10000000 &&
+        data.commissionRate is number && data.commissionRate >= 0 && data.commissionRate <= 100 &&
+        data.commissionAmountInr is number && data.commissionAmountInr >= 0 && data.commissionAmountInr <= 10000000 &&
+        data.status in ['pending', 'approved', 'paid', 'rejected', 'reversed'] &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 300)) &&
+        (!('payoutId' in data) || (data.payoutId is string && data.payoutId.size() <= 128)) &&
+        (!('approvedAt' in data) || (data.approvedAt is string && data.approvedAt.size() <= 64)) &&
+        (!('paidAt' in data) || (data.paidAt is string && data.paidAt.size() <= 64)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidPayout(data, payoutId) {
+      return data.keys().hasAll([
+          'id', 'affiliateId', 'amountInr', 'method', 'reference',
+          'commissionIds', 'recordedBy', 'status'
+        ]) &&
+        data.id == payoutId &&
+        isValidId(payoutId) &&
+        data.affiliateId is string && isValidId(data.affiliateId) &&
+        (!('affiliateName' in data) || (data.affiliateName is string && data.affiliateName.size() <= 100)) &&
+        (!('affiliateEmail' in data) || (data.affiliateEmail is string && data.affiliateEmail.size() <= 160)) &&
+        data.amountInr is number && data.amountInr > 0 && data.amountInr <= 10000000 &&
+        data.method in ['UPI', 'BankTransfer', 'Other'] &&
+        data.reference is string && data.reference.size() > 0 && data.reference.size() <= 120 &&
+        data.commissionIds is list && data.commissionIds.size() <= 100 &&
+        (data.commissionIds.size() == 0 || data.commissionIds[0] is string) &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 300)) &&
+        data.recordedBy is string && data.recordedBy.size() > 0 && data.recordedBy.size() <= 160 &&
+        data.status in ['recorded', 'completed'] &&
+        (!('paidAt' in data) || (data.paidAt is string && data.paidAt.size() <= 64)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    // ---- Locked legacy admins collection ----
     match /admins/{adminId} {
       allow read, write: if false;
     }
@@ -170,7 +324,7 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(courseId);
     }
 
-    // ---- Course Categories (Editing, Content Creation, Founder Mentorship, etc.) ----
+    // ---- Course Categories ----
     match /categories/{categoryId} {
       allow read: if true;
       allow create, update: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming());
@@ -193,23 +347,148 @@ service cloud.firestore {
           && incoming().status == existing().status
           && incoming().email == existing().email
           && (!('referralEarningsInr' in incoming()) || incoming().referralEarningsInr == existing().referralEarningsInr)
+          // Students cannot self-grant enrolledCourseIds — only admin/trusted backend unlocks paid courses
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'displayName', 'phone', 'bio', 'avatarUrl', 'completedLessonIds', 'enrolledCourseIds', 'updatedAt'
+            'displayName', 'phone', 'bio', 'avatarUrl', 'completedLessonIds', 'updatedAt'
           ]))
       );
       allow delete: if isAdmin() && isValidId(userId);
     }
 
-    // ---- Orders (Scoped to owning learner & verified Google admins) ----
+    // ---- Orders (Students create ONLY pending orders; paid status requires admin/trusted backend verification) ----
     match /orders/{orderId} {
       allow get: if isValidId(orderId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
       allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
-      allow create: if isSignedIn() && isValidId(orderId) && isValidOrder(incoming())
-        && incoming().userId == request.auth.uid
-        && incoming().status in ['pending', 'paid']
-        && exists(/databases/$(database)/documents/courses/$(incoming().courseId));
+      allow create: if isValidId(orderId) && isValidOrder(incoming()) && (
+        isAdmin() ||
+        (isSignedIn()
+          && incoming().userId == request.auth.uid
+          && incoming().status == 'pending'
+          && (!('affiliateId' in incoming()) || incoming().affiliateId == '' || incoming().affiliateId != request.auth.uid)
+          && exists(/databases/$(database)/documents/courses/$(incoming().courseId)))
+      );
       allow update: if isAdmin() && isValidId(orderId) && isValidOrder(incoming());
       allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // ---- Affiliate Profiles (1 per UID; PII restricted to owner & verified Google admins) ----
+    match /affiliates/{affiliateId} {
+      allow get: if isValidId(affiliateId) && (isOwner(affiliateId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(affiliateId) && isValidAffiliate(incoming(), affiliateId) && (
+        isAdmin() ||
+        (isOwner(affiliateId)
+          && incoming().status == 'pending'
+          && incoming().customRateEnabled == false
+          && (
+            (
+              exists(/databases/$(database)/documents/settings/global) &&
+              'defaultCommissionRate' in get(/databases/$(database)/documents/settings/global).data &&
+              incoming().commissionRate == get(/databases/$(database)/documents/settings/global).data.defaultCommissionRate
+            ) || (
+              (!exists(/databases/$(database)/documents/settings/global) ||
+                !('defaultCommissionRate' in get(/databases/$(database)/documents/settings/global).data)) &&
+              incoming().commissionRate == 50
+            )
+          )
+          && existsAfter(/databases/$(database)/documents/referralCodes/$(incoming().referralCode))
+          && getAfter(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.affiliateId == request.auth.uid
+          && getAfter(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.status == 'pending')
+      );
+      allow update: if isValidId(affiliateId) && isValidAffiliate(incoming(), affiliateId) && (
+        isAdmin() ||
+        (isOwner(affiliateId)
+          && incoming().status == existing().status
+          && incoming().commissionRate == existing().commissionRate
+          && incoming().customRateEnabled == existing().customRateEnabled
+          && incoming().referralCode == existing().referralCode
+          && incoming().diff(existing()).affectedKeys().hasOnly(['payoutDetails', 'updatedAt']))
+      );
+      allow delete: if isAdmin() && isValidId(affiliateId);
+    }
+
+    // ---- Public Referral Code Lookup Index (NO PII, get only — no listing/enumeration) ----
+    match /referralCodes/{code} {
+      allow get: if isValidReferralCode(code);
+      allow list: if isAdmin();
+      allow create: if isValidReferralCodeDoc(incoming(), code) && (
+        isAdmin() ||
+        (isSignedIn()
+          && incoming().affiliateId == request.auth.uid
+          && incoming().status == 'pending'
+          && existsAfter(/databases/$(database)/documents/affiliates/$(request.auth.uid))
+          && getAfter(/databases/$(database)/documents/affiliates/$(request.auth.uid)).data.referralCode == code)
+      );
+      allow update, delete: if isAdmin() && isValidReferralCode(code);
+    }
+
+    // ---- Referral Clicks (Public create for ACTIVE referral codes only; read by owning affiliate & admins) ----
+    match /referralClicks/{clickId} {
+      allow get: if isValidId(clickId) && (isAdmin() || (isSignedIn() && existing().affiliateId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.affiliateId == request.auth.uid);
+      allow create: if isValidId(clickId) && isValidReferralClick(incoming(), clickId)
+        && exists(/databases/$(database)/documents/referralCodes/$(incoming().referralCode))
+        && get(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.affiliateId == incoming().affiliateId
+        && get(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.status == 'active';
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(clickId);
+    }
+
+    // ---- Referrals / Signup Attribution (Keyed by referredUserId — no duplicates, no self-referral) ----
+    match /referrals/{referredUserId} {
+      allow get: if isValidId(referredUserId) && (
+        isAdmin() ||
+        isOwner(referredUserId) ||
+        (isSignedIn() && existing().affiliateId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && resource.data.affiliateId == request.auth.uid);
+      allow create: if isValidId(referredUserId) && isValidReferral(incoming(), referredUserId)
+        && isOwner(referredUserId)
+        && incoming().affiliateId != request.auth.uid
+        && exists(/databases/$(database)/documents/referralCodes/$(incoming().referralCode))
+        && get(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.affiliateId == incoming().affiliateId
+        && get(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.status == 'active';
+      allow update, delete: if isAdmin() && isValidId(referredUserId);
+    }
+
+    // ---- Affiliate Orders (Keyed by orderId — learners may atomically create a strictly pending, zero-commission tracking record paired with their pending order; settlement is admin/trusted backend only) ----
+    match /affiliateOrders/{orderId} {
+      allow get: if isValidId(orderId) && (isAdmin() || (isSignedIn() && existing().affiliateId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.affiliateId == request.auth.uid);
+      allow create: if isValidId(orderId) && isValidAffiliateOrder(incoming(), orderId) && (
+        isAdmin() ||
+        (isSignedIn()
+          && incoming().referredUserId == request.auth.uid
+          && incoming().affiliateId != request.auth.uid
+          && incoming().paymentStatus == 'pending'
+          && incoming().commissionRate == 0
+          && incoming().commissionAmountInr == 0
+          && exists(/databases/$(database)/documents/referralCodes/$(incoming().referralCode))
+          && get(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.affiliateId == incoming().affiliateId
+          && get(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.status == 'active'
+          && existsAfter(/databases/$(database)/documents/orders/$(orderId))
+          && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid
+          && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.status == 'pending'
+          && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.courseId == incoming().courseId)
+      );
+      allow update: if isAdmin() && isValidId(orderId) && isValidAffiliateOrder(incoming(), orderId);
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // ---- Commissions (Keyed by orderId — exactly one commission per order; admin/trusted backend writes only) ----
+    match /commissions/{commissionId} {
+      allow get: if isValidId(commissionId) && (isAdmin() || (isSignedIn() && existing().affiliateId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.affiliateId == request.auth.uid);
+      allow create, update: if isAdmin() && isValidId(commissionId) && isValidCommission(incoming(), commissionId);
+      allow delete: if isAdmin() && isValidId(commissionId);
+    }
+
+    // ---- Payouts (Admin/trusted backend writes only; read by owning affiliate & admins) ----
+    match /payouts/{payoutId} {
+      allow get: if isValidId(payoutId) && (isAdmin() || (isSignedIn() && existing().affiliateId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.affiliateId == request.auth.uid);
+      allow create, update: if isAdmin() && isValidId(payoutId) && isValidPayout(incoming(), payoutId);
+      allow delete: if isAdmin() && isValidId(payoutId);
     }
 
     // ---- Contact Messages ----

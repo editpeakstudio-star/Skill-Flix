@@ -28,7 +28,7 @@ export const Footer: React.FC = () => {
             <ul className="mt-4 space-y-2.5 text-sm text-purple-200/65">
               <li><Link to="/courses" className="hover:text-white transition-colors">All Courses</Link></li>
               <li><Link to="/about" className="hover:text-white transition-colors">About Skill Flix</Link></li>
-              <li><Link to="/income-sources" className="hover:text-white transition-colors">Affiliate Program</Link></li>
+              <li><Link to="/affiliate" className="hover:text-white transition-colors">Affiliate Program</Link></li>
               <li><Link to="/login" className="hover:text-white transition-colors">Student Login</Link></li>
               <li><Link to="/register" className="hover:text-white transition-colors">Sign Up</Link></li>
             </ul>

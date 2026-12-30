@@ -89,8 +89,13 @@ export interface Order {
   currency: Currency;
   paymentMethod: PaymentMethod;
   transactionRef: string;
+  paymentNote?: string;
   status: OrderStatus;
+  affiliateId?: string;
+  referralCode?: string;
+  referralClickId?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface ContactMessage {
@@ -114,6 +119,141 @@ export interface PlatformSettings {
   taxPercent: number;
   announcementBanner: string;
   maintenanceMode: boolean;
+  siteUrl?: string;
+  defaultCommissionRate?: number;
+  attributionWindowDays?: number;
+  affiliateProgramEnabled?: boolean;
+}
+
+// -------- Affiliate Referral & Tracking Types --------
+export type AffiliateStatus = 'pending' | 'active' | 'suspended' | 'rejected';
+export type CommissionStatus = 'pending' | 'approved' | 'paid' | 'rejected' | 'reversed';
+export type PayoutMethod = 'UPI' | 'BankTransfer' | 'Other';
+export type PayoutStatus = 'recorded' | 'completed';
+
+export interface Affiliate {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  referralCode: string;
+  referralUrl: string;
+  status: AffiliateStatus;
+  commissionRate: number;
+  customRateEnabled: boolean;
+  payoutDetails: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReferralCodeRecord {
+  code: string;
+  affiliateId: string;
+  status: AffiliateStatus;
+  createdAt: string;
+}
+
+export interface ReferralClick {
+  id: string;
+  affiliateId: string;
+  referralCode: string;
+  visitorId: string;
+  isUnique: boolean;
+  isUniqueForCourse?: boolean;
+  courseId?: string;
+  courseSlug?: string;
+  courseTitle?: string;
+  landingPath: string;
+  referrerUrl: string;
+  createdAt: string;
+}
+
+export interface Referral {
+  id: string;
+  referredUserId: string;
+  referredUserName: string;
+  affiliateId: string;
+  referralCode: string;
+  clickId: string;
+  courseId?: string;
+  courseSlug?: string;
+  courseTitle?: string;
+  attributionWindowDays: number;
+  attributedAt: string;
+  createdAt: string;
+}
+
+export interface AffiliateOrder {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  affiliateId: string;
+  referralCode: string;
+  clickId: string;
+  referredUserId: string;
+  referredUserName: string;
+  courseId: string;
+  courseTitle: string;
+  orderAmountInr: number;
+  orderAmountUsd: number;
+  currency: Currency;
+  paymentStatus: OrderStatus;
+  commissionRate: number;
+  commissionAmountInr: number;
+  purchasedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Commission {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  affiliateOrderId: string;
+  affiliateId: string;
+  referralCode: string;
+  referredUserId: string;
+  referredUserName: string;
+  courseId: string;
+  courseTitle: string;
+  orderAmountInr: number;
+  commissionRate: number;
+  commissionAmountInr: number;
+  status: CommissionStatus;
+  note: string;
+  payoutId: string;
+  approvedAt?: string;
+  paidAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Payout {
+  id: string;
+  affiliateId: string;
+  affiliateName: string;
+  affiliateEmail: string;
+  amountInr: number;
+  method: PayoutMethod;
+  reference: string;
+  commissionIds: string[];
+  note: string;
+  recordedBy: string;
+  status: PayoutStatus;
+  paidAt: string;
+  createdAt: string;
+}
+
+export interface StoredReferralAttribution {
+  referralCode: string;
+  affiliateId: string;
+  clickId: string;
+  courseId?: string;
+  courseSlug?: string;
+  courseTitle?: string;
+  attributedAt: string;
+  expiresAt: string;
+  windowDays: number;
 }
 
 export interface Instructor {

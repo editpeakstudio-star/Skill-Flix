@@ -72,7 +72,7 @@
     },
     "Order": {
       "title": "Order",
-      "description": "Course purchase order scoped to purchasing student or verified Google admins.",
+      "description": "Course purchase order created as pending by student and verified/settled only by trusted backend or verified Google admins.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -86,8 +86,14 @@
         "amountUsd": { "type": "number" },
         "currency": { "type": "string", "enum": ["INR", "USD"] },
         "paymentMethod": { "type": "string", "enum": ["UPI", "Card", "NetBanking", "Wallet"] },
+        "transactionRef": { "type": "string", "maxLength": 120 },
+        "paymentNote": { "type": "string", "maxLength": 240 },
         "status": { "type": "string", "enum": ["paid", "pending", "refunded", "failed"] },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "affiliateId": { "type": "string", "maxLength": 128 },
+        "referralCode": { "type": "string", "maxLength": 20 },
+        "referralClickId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "orderNumber", "userId", "courseId", "amountInr", "status"]
     },
@@ -109,7 +115,7 @@
     },
     "PlatformSettings": {
       "title": "PlatformSettings",
-      "description": "Global website content and configuration editable only by verified Google admins.",
+      "description": "Global website content and affiliate program configuration editable only by verified Google admins.",
       "type": "object",
       "properties": {
         "siteName": { "type": "string", "maxLength": 80 },
@@ -120,9 +126,161 @@
         "defaultCurrency": { "type": "string", "enum": ["INR", "USD"] },
         "taxPercent": { "type": "number" },
         "announcementBanner": { "type": "string", "maxLength": 300 },
-        "maintenanceMode": { "type": "boolean" }
+        "maintenanceMode": { "type": "boolean" },
+        "siteUrl": { "type": "string", "maxLength": 300 },
+        "defaultCommissionRate": { "type": "number" },
+        "attributionWindowDays": { "type": "number" },
+        "affiliateProgramEnabled": { "type": "boolean" }
       },
       "required": ["siteName", "supportEmail", "defaultCurrency"]
+    },
+    "Affiliate": {
+      "title": "Affiliate",
+      "description": "Affiliate partner profile keyed by user UID. PII restricted to owner and verified Google admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 100 },
+        "userEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "referralCode": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^[A-Z0-9]+$" },
+        "referralUrl": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "active", "suspended", "rejected"] },
+        "commissionRate": { "type": "number" },
+        "customRateEnabled": { "type": "boolean" },
+        "payoutDetails": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userName", "userEmail", "referralCode", "referralUrl", "status", "commissionRate", "customRateEnabled"]
+    },
+    "ReferralCode": {
+      "title": "ReferralCode",
+      "description": "Public non-PII lookup index mapping an uppercase referral code to an affiliate ID and status.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^[A-Z0-9]+$" },
+        "affiliateId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["pending", "active", "suspended", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "affiliateId", "status"]
+    },
+    "ReferralClick": {
+      "title": "ReferralClick",
+      "description": "Visitor click event recorded when landing on an active affiliate referral URL.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "affiliateId": { "type": "string", "maxLength": 128 },
+        "referralCode": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^[A-Z0-9]+$" },
+        "visitorId": { "type": "string", "maxLength": 128 },
+        "isUnique": { "type": "boolean" },
+        "isUniqueForCourse": { "type": "boolean" },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "courseSlug": { "type": "string", "maxLength": 140 },
+        "courseTitle": { "type": "string", "maxLength": 140 },
+        "landingPath": { "type": "string", "maxLength": 240 },
+        "referrerUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "affiliateId", "referralCode", "visitorId", "isUnique", "createdAt"]
+    },
+    "Referral": {
+      "title": "Referral",
+      "description": "Signup attribution record keyed by referredUserId to prevent duplicate referral registrations. Excludes buyer email for PII isolation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referredUserId": { "type": "string", "maxLength": 128 },
+        "referredUserName": { "type": "string", "maxLength": 100 },
+        "affiliateId": { "type": "string", "maxLength": 128 },
+        "referralCode": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^[A-Z0-9]+$" },
+        "clickId": { "type": "string", "maxLength": 128 },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "courseSlug": { "type": "string", "maxLength": 140 },
+        "courseTitle": { "type": "string", "maxLength": 140 },
+        "attributionWindowDays": { "type": "number" },
+        "attributedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "referredUserId", "referredUserName", "affiliateId", "referralCode", "createdAt"]
+    },
+    "AffiliateOrder": {
+      "title": "AffiliateOrder",
+      "description": "Referred course order record keyed by orderId to prevent duplicate affiliate orders. Written only by verified Google admins or trusted backend.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 40 },
+        "affiliateId": { "type": "string", "maxLength": 128 },
+        "referralCode": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^[A-Z0-9]+$" },
+        "clickId": { "type": "string", "maxLength": 128 },
+        "referredUserId": { "type": "string", "maxLength": 128 },
+        "referredUserName": { "type": "string", "maxLength": 100 },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "courseTitle": { "type": "string", "maxLength": 140 },
+        "orderAmountInr": { "type": "number" },
+        "orderAmountUsd": { "type": "number" },
+        "currency": { "type": "string", "enum": ["INR", "USD"] },
+        "paymentStatus": { "type": "string", "enum": ["paid", "pending", "refunded", "failed"] },
+        "commissionRate": { "type": "number" },
+        "commissionAmountInr": { "type": "number" },
+        "purchasedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderId", "orderNumber", "affiliateId", "referralCode", "referredUserId", "courseId", "orderAmountInr", "paymentStatus", "commissionRate", "commissionAmountInr"]
+    },
+    "Commission": {
+      "title": "Commission",
+      "description": "Single commission ledger entry keyed by orderId to guarantee at most one commission per verified purchase.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 40 },
+        "affiliateOrderId": { "type": "string", "maxLength": 128 },
+        "affiliateId": { "type": "string", "maxLength": 128 },
+        "referralCode": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^[A-Z0-9]+$" },
+        "referredUserId": { "type": "string", "maxLength": 128 },
+        "referredUserName": { "type": "string", "maxLength": 100 },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "courseTitle": { "type": "string", "maxLength": 140 },
+        "orderAmountInr": { "type": "number" },
+        "commissionRate": { "type": "number" },
+        "commissionAmountInr": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "paid", "rejected", "reversed"] },
+        "note": { "type": "string", "maxLength": 300 },
+        "payoutId": { "type": "string", "maxLength": 128 },
+        "approvedAt": { "type": "string", "format": "date-time" },
+        "paidAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderId", "affiliateOrderId", "affiliateId", "referralCode", "courseId", "orderAmountInr", "commissionRate", "commissionAmountInr", "status"]
+    },
+    "Payout": {
+      "title": "Payout",
+      "description": "Recorded affiliate commission payout settled by a verified Google admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "affiliateId": { "type": "string", "maxLength": 128 },
+        "affiliateName": { "type": "string", "maxLength": 100 },
+        "affiliateEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "amountInr": { "type": "number" },
+        "method": { "type": "string", "enum": ["UPI", "BankTransfer", "Other"] },
+        "reference": { "type": "string", "maxLength": 120 },
+        "commissionIds": { "type": "array" },
+        "note": { "type": "string", "maxLength": 300 },
+        "recordedBy": { "type": "string", "format": "email", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["recorded", "completed"] },
+        "paidAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "affiliateId", "amountInr", "method", "reference", "commissionIds", "recordedBy", "status"]
     }
   },
   "firestore": {
@@ -140,7 +298,7 @@
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
-      "description": "Course purchase orders scoped to purchasing student or verified Google admins."
+      "description": "Course purchase orders created as pending by learners; verified/settled only by admins or trusted backend."
     },
     "/contactMessages/{messageId}": {
       "schema": { "$ref": "#/entities/ContactMessage" },
@@ -148,7 +306,35 @@
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/PlatformSettings" },
-      "description": "Storefront settings and website content (document id: 'global')."
+      "description": "Storefront settings, affiliate defaults, and website content (document id: 'global')."
+    },
+    "/affiliates/{affiliateId}": {
+      "schema": { "$ref": "#/entities/Affiliate" },
+      "description": "Affiliate partner profiles keyed by user UID; private to owning partner and verified Google admins."
+    },
+    "/referralCodes/{code}": {
+      "schema": { "$ref": "#/entities/ReferralCode" },
+      "description": "Non-PII lookup index for referral link validation (get only, no list enumeration)."
+    },
+    "/referralClicks/{clickId}": {
+      "schema": { "$ref": "#/entities/ReferralClick" },
+      "description": "Tracked clicks on active affiliate referral links; readable by owning affiliate and admins."
+    },
+    "/referrals/{referredUserId}": {
+      "schema": { "$ref": "#/entities/Referral" },
+      "description": "Single signup attribution record per referred user UID (no self-referral, no duplicate registration)."
+    },
+    "/affiliateOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/AffiliateOrder" },
+      "description": "Verified referred orders keyed by orderId; writable only by verified Google admins / trusted backend."
+    },
+    "/commissions/{commissionId}": {
+      "schema": { "$ref": "#/entities/Commission" },
+      "description": "Commission ledger keyed by orderId (one commission per order); writable only by verified Google admins."
+    },
+    "/payouts/{payoutId}": {
+      "schema": { "$ref": "#/entities/Payout" },
+      "description": "Affiliate payout records; writable only by verified Google admins."
     }
   }
 }

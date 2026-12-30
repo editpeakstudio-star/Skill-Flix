@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { Logo } from '../components/Logo';
+import { getActiveAttribution } from '../lib/affiliateAttribution';
 
 export const RegisterPage: React.FC = () => {
   const { register, loginWithGoogle, isFirebaseLive } = useApp();
@@ -13,6 +14,7 @@ export const RegisterPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const activeRef = getActiveAttribution();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,6 +44,12 @@ export const RegisterPage: React.FC = () => {
           <h1 className="mt-5 font-display text-2xl font-bold text-[#0E0A1F]">Create Your Account</h1>
           <p className="mt-1 text-sm text-slate-600">Start learning digital skills with lifetime access.</p>
         </div>
+
+        {activeRef && (
+          <div className="mt-4 rounded-2xl border border-purple-200 bg-[#F6F2FF] px-4 py-2.5 text-center text-xs text-[#4C1D95]">
+            Referred by partner code <strong className="font-mono">{activeRef.referralCode}</strong> — attribution will be linked automatically.
+          </div>
+        )}
 
         {error && (
           <div className="mt-5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">

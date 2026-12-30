@@ -39,6 +39,11 @@ import {
   isVerifiedGoogleAdminSession,
   testFirestoreConnection,
 } from '../lib/firebase';
+import {
+  adminSettleOrderAndCommission,
+  createPendingOrderWithAffiliateTracking,
+  fetchUserReferralAttribution,
+} from '../lib/affiliateService';
 import type {
   Category,
   ContactMessage,
@@ -93,7 +98,12 @@ interface AppContextValue {
   updateCategory: (id: string, name: string, description: string, topics?: string[]) => Promise<void>;
   deleteCategory: (id: string) => Promise<void>;
   // Orders & Enrollment
-  createOrder: (course: Course, paymentMethod: PaymentMethod, currencyOverride?: Currency) => Promise<Order>;
+  createOrder: (
+    course: Course,
+    paymentMethod: PaymentMethod,
+    currencyOverride?: Currency,
+    paymentNote?: string
+  ) => Promise<Order>;
   updateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void>;
   // Users & Affiliates
   updateUserRole: (userUid: string, role: UserRole) => Promise<void>;
@@ -502,13 +512,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [notify]
   );
 
-  // Orders & Enrollment
+  // Orders & Enrollment (Students submit pending orders; course unlock & commission happen ONLY on verified payment settlement)
   const createOrder = useCallback(
-    async (course: Course, paymentMethod: PaymentMethod, currencyOverride?: Currency) => {
+    async (
+      course: Course,
+      paymentMethod: PaymentMethod,
+      currencyOverride?: Currency,
+      paymentNote = ''
+    ) => {
       if (!currentUser) {
-        throw new Error('Please sign in to complete enrollment.');
+        throw new Error('Please sign in to submit an enrollment order.');
       }
       const orderNum = `SF-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+      const cleanedNote = paymentNote.trim().slice(0, 240);
+
+      let attribution: { affiliateId: string; referralCode: string; clickId: string } | null = null;
+      if (isFirebaseConfigured) {
+        attribution = await fetchUserReferralAttribution(currentUser.uid);
+      }
+
       const newOrder: Order = {
         id: uid('ord'),
         orderNumber: orderNum,
@@ -521,31 +543,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         amountUsd: course.priceUsd,
         currency: currencyOverride || currency,
         paymentMethod,
-        transactionRef: `${paymentMethod.slice(0, 3).toUpperCase()}-${Math.floor(1000000000 + Math.random() * 8999999999)}`,
-        status: 'paid',
+        transactionRef: cleanedNote ? cleanedNote.slice(0, 120) : 'PENDING-VERIFICATION',
+        paymentNote: cleanedNote,
+        status: 'pending',
+        affiliateId: attribution?.affiliateId || '',
+        referralCode: attribution?.referralCode || '',
+        referralClickId: attribution?.clickId || '',
         createdAt: new Date().toISOString(),
       };
 
-      await saveOrderRemote(newOrder);
+      if (isFirebaseConfigured) {
+        await createPendingOrderWithAffiliateTracking(newOrder);
+      } else {
+        await saveOrderRemote(newOrder);
+      }
       setOrders((prev) => {
         const next = [newOrder, ...prev];
         persistLocalOrders(next);
         return next;
       });
 
-      const enrolledCourseIds = currentUser.enrolledCourseIds.includes(course.id)
-        ? currentUser.enrolledCourseIds
-        : [...currentUser.enrolledCourseIds, course.id];
-      const updatedUser = { ...currentUser, enrolledCourseIds, updatedAt: new Date().toISOString() };
-      await updateUserRemote(currentUser.uid, { enrolledCourseIds, updatedAt: updatedUser.updatedAt });
-      setCurrentUser(updatedUser);
-      setUsers((prev) => {
-        const next = prev.map((u) => (u.uid === currentUser.uid ? updatedUser : u));
-        persistLocalUsers(next);
-        return next;
-      });
-
-      notify('Enrollment confirmed', `You now have lifetime access to ${course.title}.`);
+      notify(
+        'Order submitted for verification',
+        `Order ${orderNum} is pending payment verification. Access unlocks once payment is confirmed.`,
+        'info'
+      );
       return newOrder;
     },
     [currentUser, currency, notify]
@@ -553,6 +575,50 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateOrderStatus = useCallback(
     async (orderId: string, status: OrderStatus) => {
+      const target = orders.find((o) => o.id === orderId);
+      if (isFirebaseConfigured && target && isVerifiedAdmin) {
+        const settlement = await adminSettleOrderAndCommission({
+          order: target,
+          newStatus: status,
+          defaultCommissionRate:
+            typeof settings.defaultCommissionRate === 'number'
+              ? settings.defaultCommissionRate
+              : 50,
+        });
+        setOrders((prev) => {
+          const next = prev.map((o) =>
+            o.id === orderId ? { ...o, status, updatedAt: new Date().toISOString() } : o
+          );
+          persistLocalOrders(next);
+          return next;
+        });
+        if (status === 'paid') {
+          setUsers((prev) =>
+            prev.map((u) =>
+              u.uid === target.userId && !u.enrolledCourseIds.includes(target.courseId)
+                ? { ...u, enrolledCourseIds: [...u.enrolledCourseIds, target.courseId] }
+                : u
+            )
+          );
+          if (settlement.commissionCreated) {
+            notify(
+              'Payment verified & commission recorded',
+              `Order marked paid, course unlocked, and ₹${settlement.commissionCreated.commissionAmountInr.toLocaleString('en-IN')} pending commission created for ${settlement.commissionCreated.referralCode}.`
+            );
+            return;
+          }
+        } else if (settlement.commissionUpdated) {
+          notify(
+            'Order & commission updated',
+            `Order marked ${status}; linked commission set to ${settlement.commissionUpdated.status}.`,
+            'info'
+          );
+          return;
+        }
+        notify('Order updated', `Status changed to ${status}.`);
+        return;
+      }
+
       await updateOrderRemote(orderId, { status });
       setOrders((prev) => {
         const next = prev.map((o) => (o.id === orderId ? { ...o, status } : o));
@@ -561,7 +627,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
       notify('Order updated', `Status changed to ${status}.`);
     },
-    [notify]
+    [orders, isVerifiedAdmin, settings.defaultCommissionRate, notify]
   );
 
   // User & Affiliate Admin Actions
