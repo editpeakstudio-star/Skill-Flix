@@ -5,13 +5,13 @@ import {
   CheckCircle2,
   Copy,
   CreditCard,
-  ExternalLink,
   ImagePlus,
   Loader2,
   ShieldCheck,
   Smartphone,
   Trash2,
   X,
+  Zap,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { formatMoney, uid } from '../lib/dataService';
@@ -85,6 +85,7 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
   const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
   const [screenshotPreview, setScreenshotPreview] = useState<string>('');
   const [copiedUpi, setCopiedUpi] = useState(false);
+  const [upiLaunched, setUpiLaunched] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [statusLoading, setStatusLoading] = useState(false);
@@ -96,6 +97,7 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
   useEffect(() => {
     if (!open) return;
     setErrorMsg('');
+    setUpiLaunched(false);
     setMode(
       paymentConfig.manualEnabled
         ? 'manual'
@@ -455,22 +457,31 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
                     </button>
                   </div>
 
-                  {currency === 'INR' && (
-                    <a
-                      href={upiDeepLink}
-                      className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-300 hover:text-cyan-200"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                      Open UPI App to Pay ₹{course.priceInr.toLocaleString('en-IN')}
-                    </a>
-                  )}
-
                   {paymentConfig.manualInstructions && (
-                    <p className="mt-2.5 text-xs leading-relaxed text-slate-300">
+                    <p className="mt-3 text-xs leading-relaxed text-slate-300">
                       {paymentConfig.manualInstructions}
                     </p>
                   )}
                 </div>
+
+                {/* Prominent Yellow UPI Pay Button (opens installed UPI app via valid intent; does not auto-confirm) */}
+                {paymentConfig.upiId.trim() && (
+                  <div className="rounded-2xl border border-yellow-400/20 bg-[#070B14] p-3">
+                    <a
+                      href={upiDeepLink}
+                      onClick={() => setUpiLaunched(true)}
+                      className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#FACC15] px-5 py-3.5 text-center text-[15px] font-extrabold tracking-tight text-[#0A0B0F] shadow-[0_10px_28px_-8px_rgba(250,204,21,0.55)] transition-all duration-150 hover:bg-[#FDE047] active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#070B14] sm:text-base"
+                    >
+                      <Zap className="h-[18px] w-[18px] shrink-0 fill-current" aria-hidden="true" />
+                      <span>Pay ₹{Math.max(1, Math.round(course.priceInr)).toLocaleString('en-IN')}</span>
+                    </a>
+                    <p className="mt-2 text-center text-[11px] leading-snug text-slate-400">
+                      {upiLaunched
+                        ? 'After completing payment in your UPI app, return here and enter your UTR / Transaction ID below for admin verification.'
+                        : 'Opens PhonePe, Google Pay, Paytm, or any installed UPI app. Then submit your UTR below.'}
+                    </p>
+                  </div>
+                )}
 
                 <div>
                   <label

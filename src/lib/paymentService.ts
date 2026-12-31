@@ -260,12 +260,25 @@ export function buildUpiDeepLink(params: {
   amountInr: number;
   orderNumber: string;
 }): string {
-  const query = new URLSearchParams({
-    pa: params.upiId.trim(),
-    pn: params.payeeName.trim() || 'SKILL FLIX',
-    am: String(Math.max(1, Math.round(params.amountInr))),
-    cu: 'INR',
-    tn: `SkillFlix ${params.orderNumber}`,
-  });
-  return `upi://pay?${query.toString()}`;
+  const safeUpiId = params.upiId.trim();
+  const safePayeeName = params.payeeName.trim() || 'SKILL FLIX';
+  const safeAmount = Math.max(1, Number(params.amountInr) || 1).toFixed(2);
+  const safeNote = `SkillFlix ${params.orderNumber}`.trim();
+
+  const pairs: Array<[string, string]> = [
+    ['pa', safeUpiId],
+    ['pn', safePayeeName],
+    ['am', safeAmount],
+    ['cu', 'INR'],
+    ['tn', safeNote],
+  ];
+
+  const query = pairs
+    .map(([key, value]) => {
+      const encoded = encodeURIComponent(value);
+      return `${key}=${key === 'pa' ? encoded.replace(/%40/g, '@') : encoded}`;
+    })
+    .join('&');
+
+  return `upi://pay?${query}`;
 }
