@@ -19,8 +19,10 @@ export const CoursesPage: React.FC = () => {
         !q ||
         c.title.toLowerCase().includes(q) ||
         c.subtitle.toLowerCase().includes(q) ||
+        c.description.toLowerCase().includes(q) ||
         c.instructorName.toLowerCase().includes(q) ||
-        c.categoryName.toLowerCase().includes(q);
+        c.categoryName.toLowerCase().includes(q) ||
+        (c.highlights || []).some((h) => h.toLowerCase().includes(q));
       return matchCat && matchLevel && matchQuery;
     });
 
@@ -33,7 +35,7 @@ export const CoursesPage: React.FC = () => {
   }, [publishedCourses, search, categoryFilter, levelFilter, sortBy]);
 
   return (
-    <div className="min-h-screen bg-[#F6F2FF]">
+    <div className="min-h-screen bg-[#000000]">
       {/* Royal purple header band */}
       <section className="bg-hero-royal pb-12 pt-12 text-white">
         <div className="mx-auto flex max-w-7xl flex-col justify-between gap-6 px-5 sm:px-8 lg:flex-row lg:items-end">
@@ -126,7 +128,7 @@ export const CoursesPage: React.FC = () => {
           </div>
         </div>
 
-        <p className="mt-6 text-xs font-medium text-slate-500 tabular-nums">
+        <p className="mt-6 text-xs font-medium text-slate-300 tabular-nums">
           Showing {filtered.length} of {publishedCourses.length} published courses
         </p>
 

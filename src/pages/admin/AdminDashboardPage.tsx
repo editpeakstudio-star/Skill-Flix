@@ -23,7 +23,6 @@ import {
   Plus,
   Search,
   Settings,
-  ShieldCheck,
   ShoppingBag,
   Sun,
   Trash2,
@@ -52,7 +51,8 @@ import {
   logAdminActivity,
   readAdminActivity,
 } from '../../lib/adminActivity';
-import { isAuthorizedAdminEmail } from '../../lib/firebase';
+import { downloadCsv } from '../../lib/csvUtils';
+import { isSafeUrl } from '../../lib/firebase';
 import type {
   AdminTab,
   Affiliate,
@@ -60,14 +60,16 @@ import type {
   Course,
   Order,
   OrderStatus,
+  PaymentMode,
   UserProfile,
-  UserRole,
 } from '../../types';
 import { Logo } from '../../components/Logo';
 import { AdminCourseModal } from './AdminCourseModal';
 import { AdminEpisodeManager } from './AdminEpisodeManager';
 import { AdminAffiliateManager } from './AdminAffiliateManager';
 import { AdminWebsiteContent } from './AdminWebsiteContent';
+import { AdminPaymentSettings } from './AdminPaymentSettings';
+import { AdminUsersManager } from './AdminUsersManager';
 
 const NAV_ITEMS: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
@@ -79,24 +81,6 @@ const NAV_ITEMS: { id: AdminTab; label: string; icon: React.ComponentType<{ clas
   { id: 'messages', label: 'Inquiries', icon: MessageSquare },
   { id: 'settings', label: 'Website Content', icon: Settings },
 ];
-
-function downloadCsv(filename: string, rows: Record<string, string | number>[]) {
-  if (!rows.length) return;
-  const headers = Object.keys(rows[0]);
-  const csv = [
-    headers.join(','),
-    ...rows.map((row) =>
-      headers.map((h) => `"${String(row[h] ?? '').replace(/"/g, '""')}"`).join(',')
-    ),
-  ].join('\n');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
 
 function getIsoDayKey(iso?: string): string | null {
   if (!iso) return null;
@@ -142,8 +126,6 @@ export const AdminDashboardPage: React.FC = () => {
     updateCategory,
     deleteCategory,
     updateOrderStatus,
-    updateUserRole,
-    updateUserStatus,
     updateUserCourses,
     toggleMessageStatus,
     logout,
@@ -233,17 +215,20 @@ export const AdminDashboardPage: React.FC = () => {
   const [newCatTopics, setNewCatTopics] = useState('');
   const [editingCat, setEditingCat] = useState<Category | null>(null);
 
-  // Users state & access manager modal
+  // Users access manager modal & global search jump query
   const [userSearch, setUserSearch] = useState('');
-  const [userRoleFilter, setUserRoleFilter] = useState<'all' | UserRole>('all');
   const [managingUser, setManagingUser] = useState<UserProfile | null>(null);
   const [accessDraftIds, setAccessDraftIds] = useState<string[]>([]);
   const [savingAccess, setSavingAccess] = useState(false);
 
   // Orders & Payments state
+  const [ordersSubTab, setOrdersSubTab] = useState<'transactions' | 'settings'>('transactions');
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | OrderStatus>('all');
+  const [orderModeFilter, setOrderModeFilter] = useState<'all' | PaymentMode>('all');
   const [verifyingOrderId, setVerifyingOrderId] = useState<string | null>(null);
+  const [reviewOrder, setReviewOrder] = useState<Order | null>(null);
+  const [rejectReasonDraft, setRejectReasonDraft] = useState('');
 
   // ---- SINGLE SOURCE OF TRUTH REVENUE & METRICS ----
   const getOrderAmt = useMemo(
@@ -253,8 +238,9 @@ export const AdminDashboardPage: React.FC = () => {
 
   const paidOrders = useMemo(() => orders.filter((o) => o.status === 'paid'), [orders]);
   const pendingOrders = useMemo(() => orders.filter((o) => o.status === 'pending'), [orders]);
+  const rejectedOrders = useMemo(() => orders.filter((o) => o.status === 'rejected'), [orders]);
   const otherOrders = useMemo(
-    () => orders.filter((o) => o.status === 'refunded' || o.status === 'failed'),
+    () => orders.filter((o) => o.status === 'refunded' || o.status === 'failed' || o.status === 'rejected'),
     [orders]
   );
 
@@ -451,25 +437,14 @@ export const AdminDashboardPage: React.FC = () => {
     });
   }, [courses, courseSearch, courseCatFilter]);
 
-  const filteredUsers = useMemo(() => {
-    const q = userSearch.trim().toLowerCase();
-    return users.filter((u) => {
-      const matchRole = userRoleFilter === 'all' || u.role === userRoleFilter;
-      const matchQ =
-        !q ||
-        u.displayName.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        (u.referralCode || '').toLowerCase().includes(q);
-      return matchRole && matchQ;
-    });
-  }, [users, userSearch, userRoleFilter]);
-
   const filteredOrders = useMemo(() => {
     const q = orderSearch.trim().toLowerCase();
     return [...orders]
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
       .filter((o) => {
         const matchStatus = orderStatusFilter === 'all' || o.status === orderStatusFilter;
+        const effectiveMode: PaymentMode = o.paymentMode || 'manual';
+        const matchMode = orderModeFilter === 'all' || effectiveMode === orderModeFilter;
         const matchQ =
           !q ||
           o.orderNumber.toLowerCase().includes(q) ||
@@ -477,12 +452,14 @@ export const AdminDashboardPage: React.FC = () => {
           o.userEmail.toLowerCase().includes(q) ||
           o.courseTitle.toLowerCase().includes(q) ||
           (o.transactionRef || '').toLowerCase().includes(q) ||
+          (o.utrNumber || '').toLowerCase().includes(q) ||
+          (o.gatewayPaymentId || '').toLowerCase().includes(q) ||
+          (o.gatewayOrderId || '').toLowerCase().includes(q) ||
           (o.paymentNote || '').toLowerCase().includes(q);
-        return matchStatus && matchQ;
+        return matchStatus && matchMode && matchQ;
       });
-  }, [orders, orderSearch, orderStatusFilter]);
+  }, [orders, orderSearch, orderStatusFilter, orderModeFilter]);
 
-  const courseById = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses]);
   const chartColors = ['#3B82F6', '#7C3AED', '#6366F1', '#06B6D4', '#A855F7', '#10B981'];
 
   // Actions
@@ -506,15 +483,27 @@ export const AdminDashboardPage: React.FC = () => {
     setNewCatTopics('');
   };
 
-  const handleOrderStatusChange = async (ord: Order, nextStatus: OrderStatus) => {
+  const handleOrderStatusChange = async (
+    ord: Order,
+    nextStatus: OrderStatus,
+    rejectionReason?: string
+  ) => {
     setVerifyingOrderId(ord.id);
     try {
-      await updateOrderStatus(ord.id, nextStatus);
+      await updateOrderStatus(ord.id, nextStatus, { rejectionReason });
       recordActivity(
         'order',
-        nextStatus === 'paid' ? `Verified payment: ${ord.orderNumber}` : `Updated order: ${ord.orderNumber}`,
+        nextStatus === 'paid'
+          ? `Verified payment: ${ord.orderNumber}`
+          : nextStatus === 'rejected'
+            ? `Rejected payment: ${ord.orderNumber}`
+            : `Updated order: ${ord.orderNumber}`,
         `${ord.userName} · ${ord.courseTitle} → ${nextStatus}`
       );
+      if (reviewOrder?.id === ord.id) {
+        setReviewOrder(null);
+        setRejectReasonDraft('');
+      }
     } finally {
       setVerifyingOrderId(null);
     }
@@ -552,8 +541,13 @@ export const AdminDashboardPage: React.FC = () => {
         AmountINR: o.amountInr,
         AmountUSD: o.amountUsd,
         Method: o.paymentMethod,
+        Mode: o.paymentMode || 'manual',
+        UTR: o.utrNumber || '',
+        GatewayPaymentId: o.gatewayPaymentId || '',
         TransactionRef: o.transactionRef,
         PaymentNote: o.paymentNote || '',
+        RejectionReason: o.rejectionReason || '',
+        VerifiedBy: o.verifiedBy || '',
         ReferralCode: o.referralCode || '',
         Status: o.status,
         Date: o.createdAt,
@@ -1589,326 +1583,288 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
           )}
 
-          {/* ---- 4. USERS (PURCHASED COURSES + STATUS + ACCESS MANAGEMENT) ---- */}
+          {/* ---- 4. USERS (PREMIUM CARD-BASED MANAGEMENT) ---- */}
           {activeTab === 'users' && (
-            <div className="space-y-4">
-              <div className="flex flex-col gap-2.5 sm:flex-row">
-                <div className="relative flex-1 max-w-sm">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    value={userSearch}
-                    onChange={(e) => setUserSearch(e.target.value)}
-                    placeholder="Search name, email, or referral code..."
-                    className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs dark:border-white/10 dark:bg-[#0E172B]"
-                  />
-                </div>
-                <select
-                  value={userRoleFilter}
-                  onChange={(e) => setUserRoleFilter(e.target.value as typeof userRoleFilter)}
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-white/10 dark:bg-[#0E172B]"
-                >
-                  <option value="all">All Roles</option>
-                  <option value="student">Student</option>
-                  <option value="instructor">Instructor</option>
-                  <option value="admin">Admin</option>
-                </select>
-              </div>
-
-              <div className={`${cardSurface} overflow-hidden`}>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-200 text-slate-500 dark:border-white/[0.08]">
-                      <tr>
-                        <th className="px-4 py-3 font-medium">User</th>
-                        <th className="px-4 py-3 font-medium">Purchased Packages</th>
-                        <th className="px-4 py-3 font-medium">Role</th>
-                        <th className="px-4 py-3 font-medium">Status</th>
-                        <th className="px-4 py-3 text-right font-medium">Access</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
-                      {filteredUsers.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
-                            No matching users found.
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredUsers.map((u) => (
-                          <tr key={u.uid} className="hover:bg-slate-50 dark:hover:bg-white/[0.02]">
-                            <td className="px-4 py-3">
-                              <p className="font-semibold text-slate-900 dark:text-white">
-                                {u.displayName}
-                              </p>
-                              <p className="text-[11px] text-slate-500">
-                                {u.email} {u.phone ? `· ${u.phone}` : ''}
-                              </p>
-                            </td>
-                            <td className="px-4 py-3">
-                              {u.enrolledCourseIds.length === 0 ? (
-                                <span className="text-slate-400">None yet</span>
-                              ) : (
-                                <div className="flex flex-wrap gap-1 max-w-xs">
-                                  {u.enrolledCourseIds.map((cid) => (
-                                    <span
-                                      key={cid}
-                                      className="rounded bg-blue-500/12 px-2 py-0.5 text-[10px] font-semibold text-blue-600 dark:text-blue-300"
-                                    >
-                                      {courseById.get(cid)?.title || cid}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
-                            </td>
-                            <td className="px-4 py-3">
-                              {isAuthorizedAdminEmail(u.email) ? (
-                                <span className="inline-flex items-center gap-1 rounded bg-violet-500/15 px-2 py-0.5 text-[10px] font-bold text-violet-600 dark:text-violet-300">
-                                  <ShieldCheck className="h-3 w-3" />
-                                  Admin
-                                </span>
-                              ) : (
-                                <select
-                                  value={u.role}
-                                  onChange={async (e) => {
-                                    const nextRole = e.target.value as UserRole;
-                                    await updateUserRole(u.uid, nextRole);
-                                    recordActivity('user', `Changed role: ${u.displayName}`, `Set role to ${nextRole}`);
-                                  }}
-                                  className="rounded border border-slate-200 bg-transparent px-2 py-1 text-[11px] dark:border-white/10"
-                                >
-                                  <option value="student">Student</option>
-                                  <option value="instructor">Instructor</option>
-                                </select>
-                              )}
-                            </td>
-                            <td className="px-4 py-3">
-                              <button
-                                type="button"
-                                disabled={isAuthorizedAdminEmail(u.email)}
-                                onClick={async () => {
-                                  const nextStatus = u.status === 'active' ? 'suspended' : 'active';
-                                  await updateUserStatus(u.uid, nextStatus);
-                                  recordActivity('user', `Account ${nextStatus}: ${u.displayName}`, u.email);
-                                }}
-                                className={`rounded-md px-2 py-0.5 text-[11px] font-semibold capitalize disabled:opacity-50 ${
-                                  u.status === 'active'
-                                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
-                                    : 'bg-rose-500/15 text-rose-500'
-                                }`}
-                              >
-                                {u.status}
-                              </button>
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              <button
-                                type="button"
-                                onClick={() => handleOpenAccessModal(u)}
-                                className="rounded-md border border-blue-500/30 bg-blue-500/10 px-2.5 py-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-500/20 dark:text-blue-300 whitespace-nowrap"
-                              >
-                                Manage Access
-                              </button>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
+            <AdminUsersManager
+              affiliatesList={affiliatesList}
+              initialSearch={userSearch}
+              onOpenAccessModal={handleOpenAccessModal}
+              onActivity={(title, detail) => recordActivity('user', title, detail)}
+            />
           )}
 
           {/* ---- 5. AFFILIATES ---- */}
           {activeTab === 'affiliates' && <AdminAffiliateManager />}
 
-          {/* ---- 6. ORDERS & PAYMENTS (MERGED) ---- */}
+          {/* ---- 6. ORDERS & PAYMENTS (MERGED + CENTRALIZED SETTINGS) ---- */}
           {activeTab === 'orders' && (
             <div className="space-y-4">
-              {/* Reconciliation Summary Cards */}
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className={`${cardSurface} p-4`}>
-                  <p className="text-[11px] text-slate-500">Verified Paid Total</p>
-                  <p className="mt-1 font-display text-xl font-bold text-emerald-500 tabular-nums">
-                    {formatMoney(totalRevenueInr, totalRevenueUsd, currency)}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-400 tabular-nums">
-                    {paidOrders.length} verified orders
-                  </p>
-                </div>
-                <div className={`${cardSurface} p-4`}>
-                  <p className="text-[11px] text-slate-500">Pending Verification</p>
-                  <p className="mt-1 font-display text-xl font-bold text-amber-500 tabular-nums">
-                    {formatMoney(pendingRevenueInr, pendingRevenueUsd, currency)}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-400 tabular-nums">
-                    {pendingOrders.length} awaiting check
-                  </p>
-                </div>
-                <div className={`${cardSurface} p-4`}>
-                  <p className="text-[11px] text-slate-500">Refunded / Failed</p>
-                  <p className="mt-1 font-display text-xl font-bold text-rose-500 tabular-nums">
-                    {formatMoney(refundedRevenueInr, refundedRevenueUsd, currency)}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-400 tabular-nums">
-                    {otherOrders.length} excluded from revenue
-                  </p>
-                </div>
-                <div className={`${cardSurface} p-4`}>
-                  <p className="text-[11px] text-slate-500">Top Payment Method</p>
-                  <p className="mt-1 font-display text-xl font-bold text-blue-400">
-                    {paymentBreakdown[0]?.count ? paymentBreakdown[0].method : '—'}
-                  </p>
-                  <p className="mt-0.5 font-mono text-[11px] text-slate-400 tabular-nums">
-                    {currencySymbol}
-                    {(paymentBreakdown[0]?.total || 0).toLocaleString('en-IN')} paid
-                  </p>
-                </div>
-              </div>
-
-              {/* Payment Method Breakdown Mini Cards */}
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                {paymentBreakdown.map((item) => (
-                  <div
-                    key={item.method}
-                    className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 dark:border-white/[0.07] dark:bg-[#0A1122]"
-                  >
-                    <div className="flex items-center gap-2 text-xs">
-                      <CreditCard className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
-                      <span className="font-semibold">{item.method}</span>
-                    </div>
-                    <div className="text-right font-mono text-[11px] tabular-nums">
-                      <p className="font-bold">
-                        {currencySymbol}
-                        {item.total.toLocaleString('en-IN')}
-                      </p>
-                      <p className="text-[10px] text-slate-400">{item.count} paid</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Search / Filter / Export */}
-              <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center">
-                <div className="flex flex-1 flex-col gap-2.5 sm:flex-row">
-                  <div className="relative flex-1 max-w-sm">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="text"
-                      value={orderSearch}
-                      onChange={(e) => setOrderSearch(e.target.value)}
-                      placeholder="Search order #, UTR, learner, package..."
-                      className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs dark:border-white/10 dark:bg-[#0E172B]"
-                    />
-                  </div>
-                  <select
-                    value={orderStatusFilter}
-                    onChange={(e) => setOrderStatusFilter(e.target.value as typeof orderStatusFilter)}
-                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-white/10 dark:bg-[#0E172B]"
-                  >
-                    <option value="all">All Statuses</option>
-                    <option value="pending">Pending Verification</option>
-                    <option value="paid">Paid</option>
-                    <option value="refunded">Refunded</option>
-                    <option value="failed">Failed</option>
-                  </select>
-                </div>
+              {/* Sub-tab switcher */}
+              <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3 dark:border-white/[0.08]">
                 <button
                   type="button"
-                  onClick={handleExportOrders}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold dark:border-white/12 whitespace-nowrap"
+                  onClick={() => setOrdersSubTab('transactions')}
+                  className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+                    ordersSubTab === 'transactions'
+                      ? 'bg-blue-600 text-white'
+                      : 'border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/[0.04]'
+                  }`}
                 >
-                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  Export CSV
+                  Transactions &amp; Verification ({orders.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOrdersSubTab('settings')}
+                  className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+                    ordersSubTab === 'settings'
+                      ? 'bg-blue-600 text-white'
+                      : 'border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/[0.04]'
+                  }`}
+                >
+                  Payment Settings (UPI &amp; Gateway)
                 </button>
               </div>
 
-              {/* Unified Orders & Transactions Table */}
-              <div className={`${cardSurface} overflow-hidden`}>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-200 text-slate-500 dark:border-white/[0.08]">
-                      <tr>
-                        <th className="px-4 py-3 font-medium">Order / Ref</th>
-                        <th className="px-4 py-3 font-medium">Learner</th>
-                        <th className="px-4 py-3 font-medium">Package</th>
-                        <th className="px-4 py-3 font-medium">Method / Date</th>
-                        <th className="px-4 py-3 font-medium">Amount</th>
-                        <th className="px-4 py-3 text-right font-medium">Verification</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
-                      {filteredOrders.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
-                            No orders or transactions match your filter.
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredOrders.map((ord) => (
-                          <tr key={ord.id} className="hover:bg-slate-50 dark:hover:bg-white/[0.02]">
-                            <td className="px-4 py-3 font-mono tabular-nums">
-                              <p className="font-semibold text-slate-900 dark:text-white">
-                                {ord.orderNumber}
-                              </p>
-                              <p className="text-[10px] text-slate-400">
-                                UTR: {ord.paymentNote || ord.transactionRef || '—'}
-                              </p>
-                              {ord.referralCode && (
-                                <span className="mt-1 inline-block rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-bold text-violet-500 dark:text-violet-300">
-                                  Ref: {ord.referralCode}
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-4 py-3">
-                              <p className="font-medium">{ord.userName}</p>
-                              <p className="text-[11px] text-slate-500">{ord.userEmail}</p>
-                            </td>
-                            <td className="px-4 py-3 font-medium">{ord.courseTitle}</td>
-                            <td className="px-4 py-3">
-                              <p>{ord.paymentMethod}</p>
-                              <p className="text-[10px] text-slate-400 tabular-nums">
-                                {formatShortDate(ord.createdAt)}
-                              </p>
-                            </td>
-                            <td className="px-4 py-3 font-mono font-bold tabular-nums">
-                              {formatMoney(ord.amountInr, ord.amountUsd, currency)}
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              <div className="inline-flex items-center gap-1.5">
-                                {ord.status === 'pending' && (
-                                  <button
-                                    type="button"
-                                    disabled={verifyingOrderId === ord.id}
-                                    onClick={() => void handleOrderStatusChange(ord, 'paid')}
-                                    className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 whitespace-nowrap"
-                                  >
-                                    <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                                    Verify &amp; Pay
-                                  </button>
-                                )}
-                                <select
-                                  value={ord.status}
-                                  disabled={verifyingOrderId === ord.id}
-                                  onChange={(e) =>
-                                    void handleOrderStatusChange(ord, e.target.value as OrderStatus)
-                                  }
-                                  className="rounded border border-slate-200 bg-transparent px-2 py-1 text-[11px] capitalize dark:border-white/10"
-                                >
-                                  <option value="paid">Paid</option>
-                                  <option value="pending">Pending</option>
-                                  <option value="refunded">Refunded</option>
-                                  <option value="failed">Failed</option>
-                                </select>
-                              </div>
-                            </td>
+              {ordersSubTab === 'settings' ? (
+                <AdminPaymentSettings
+                  onActivity={(title, detail) => recordActivity('order', title, detail)}
+                />
+              ) : (
+                <>
+                  {/* Reconciliation Summary Cards */}
+                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    <div className={`${cardSurface} p-4`}>
+                      <p className="text-[11px] text-slate-500">Verified Paid Total</p>
+                      <p className="mt-1 font-display text-xl font-bold text-emerald-500 tabular-nums">
+                        {formatMoney(totalRevenueInr, totalRevenueUsd, currency)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-400 tabular-nums">
+                        {paidOrders.length} verified orders
+                      </p>
+                    </div>
+                    <div className={`${cardSurface} p-4`}>
+                      <p className="text-[11px] text-slate-500">Pending Verification</p>
+                      <p className="mt-1 font-display text-xl font-bold text-amber-500 tabular-nums">
+                        {formatMoney(pendingRevenueInr, pendingRevenueUsd, currency)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-400 tabular-nums">
+                        {pendingOrders.length} awaiting check
+                      </p>
+                    </div>
+                    <div className={`${cardSurface} p-4`}>
+                      <p className="text-[11px] text-slate-500">Rejected Submissions</p>
+                      <p className="mt-1 font-display text-xl font-bold text-rose-500 tabular-nums">
+                        {rejectedOrders.length}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-400 tabular-nums">
+                        {otherOrders.length} total non-paid closed
+                      </p>
+                    </div>
+                    <div className={`${cardSurface} p-4`}>
+                      <p className="text-[11px] text-slate-500">Refunded / Excluded</p>
+                      <p className="mt-1 font-display text-xl font-bold text-slate-400 tabular-nums">
+                        {formatMoney(refundedRevenueInr, refundedRevenueUsd, currency)}
+                      </p>
+                      <p className="mt-0.5 font-mono text-[11px] text-slate-400 tabular-nums">
+                        Top: {paymentBreakdown[0]?.count ? paymentBreakdown[0].method : '—'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Payment Method Breakdown Mini Cards */}
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                    {paymentBreakdown.map((item) => (
+                      <div
+                        key={item.method}
+                        className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 dark:border-white/[0.07] dark:bg-[#0A1122]"
+                      >
+                        <div className="flex items-center gap-2 text-xs">
+                          <CreditCard className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
+                          <span className="font-semibold">{item.method}</span>
+                        </div>
+                        <div className="text-right font-mono text-[11px] tabular-nums">
+                          <p className="font-bold">
+                            {currencySymbol}
+                            {item.total.toLocaleString('en-IN')}
+                          </p>
+                          <p className="text-[10px] text-slate-400">{item.count} paid</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Search / Filter / Export */}
+                  <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center">
+                    <div className="flex flex-1 flex-col gap-2.5 sm:flex-row">
+                      <div className="relative flex-1 max-w-sm">
+                        <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          value={orderSearch}
+                          onChange={(e) => setOrderSearch(e.target.value)}
+                          placeholder="Search order #, UTR, gateway ID, learner..."
+                          className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs dark:border-white/10 dark:bg-[#0E172B]"
+                        />
+                      </div>
+                      <select
+                        value={orderModeFilter}
+                        onChange={(e) => setOrderModeFilter(e.target.value as 'all' | PaymentMode)}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-white/10 dark:bg-[#0E172B]"
+                      >
+                        <option value="all">All Modes</option>
+                        <option value="manual">Manual UPI</option>
+                        <option value="automatic">Online Gateway</option>
+                      </select>
+                      <select
+                        value={orderStatusFilter}
+                        onChange={(e) => setOrderStatusFilter(e.target.value as typeof orderStatusFilter)}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-white/10 dark:bg-[#0E172B]"
+                      >
+                        <option value="all">All Statuses</option>
+                        <option value="pending">Pending Verification</option>
+                        <option value="paid">Paid</option>
+                        <option value="rejected">Rejected</option>
+                        <option value="refunded">Refunded</option>
+                        <option value="failed">Failed</option>
+                      </select>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleExportOrders}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold dark:border-white/12 whitespace-nowrap"
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      Export CSV
+                    </button>
+                  </div>
+
+                  {/* Unified Orders & Transactions Table */}
+                  <div className={`${cardSurface} overflow-hidden`}>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="border-b border-slate-200 text-slate-500 dark:border-white/[0.08]">
+                          <tr>
+                            <th className="px-4 py-3 font-medium">Order / Ref</th>
+                            <th className="px-4 py-3 font-medium">Learner</th>
+                            <th className="px-4 py-3 font-medium">Package</th>
+                            <th className="px-4 py-3 font-medium">Mode / Method</th>
+                            <th className="px-4 py-3 font-medium">Amount</th>
+                            <th className="px-4 py-3 text-right font-medium">Verification</th>
                           </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                          {filteredOrders.length === 0 ? (
+                            <tr>
+                              <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                                No orders or transactions match your filter.
+                              </td>
+                            </tr>
+                          ) : (
+                            filteredOrders.map((ord) => {
+                              const modeLabel = ord.paymentMode === 'automatic' ? 'Gateway' : 'Manual UPI';
+                              const refVal = ord.utrNumber || ord.gatewayPaymentId || ord.transactionRef || '—';
+                              const hasShot = Boolean(ord.screenshotUrl && isSafeUrl(ord.screenshotUrl));
+                              return (
+                                <tr key={ord.id} className="hover:bg-slate-50 dark:hover:bg-white/[0.02]">
+                                  <td className="px-4 py-3 font-mono tabular-nums">
+                                    <p className="font-semibold text-slate-900 dark:text-white">
+                                      {ord.orderNumber}
+                                    </p>
+                                    <p className="max-w-[180px] truncate text-[10px] text-slate-400">
+                                      {ord.paymentMode === 'automatic' ? 'Pay ID' : 'UTR'}: {refVal}
+                                    </p>
+                                    {ord.referralCode && (
+                                      <span className="mt-1 inline-block rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-bold text-violet-500 dark:text-violet-300">
+                                        Ref: {ord.referralCode}
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="px-4 py-3">
+                                    <p className="font-medium">{ord.userName}</p>
+                                    <p className="text-[11px] text-slate-500">{ord.userEmail}</p>
+                                  </td>
+                                  <td className="px-4 py-3">
+                                    <p className="font-medium">{ord.courseTitle}</p>
+                                    {ord.status === 'rejected' && ord.rejectionReason && (
+                                      <p className="mt-0.5 text-[10px] text-rose-400">
+                                        Reason: {ord.rejectionReason}
+                                      </p>
+                                    )}
+                                  </td>
+                                  <td className="px-4 py-3">
+                                    <span
+                                      className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                        ord.paymentMode === 'automatic'
+                                          ? 'bg-blue-500/15 text-blue-500 dark:text-blue-300'
+                                          : 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-300'
+                                      }`}
+                                    >
+                                      {modeLabel}
+                                    </span>
+                                    <span className="ml-1.5 text-[11px] text-slate-500">{ord.paymentMethod}</span>
+                                    <p className="mt-0.5 text-[10px] text-slate-400 tabular-nums">
+                                      {formatShortDate(ord.createdAt)}
+                                    </p>
+                                  </td>
+                                  <td className="px-4 py-3 font-mono font-bold tabular-nums">
+                                    {formatMoney(ord.amountInr, ord.amountUsd, currency)}
+                                  </td>
+                                  <td className="px-4 py-3 text-right">
+                                    <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setReviewOrder(ord);
+                                          setRejectReasonDraft(ord.rejectionReason || '');
+                                        }}
+                                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-semibold hover:bg-slate-100 dark:border-white/12 dark:hover:bg-white/[0.06] whitespace-nowrap"
+                                      >
+                                        <Eye className="h-3 w-3" aria-hidden="true" />
+                                        {hasShot ? 'Review Proof' : 'Details'}
+                                      </button>
+                                      {ord.status === 'pending' && (
+                                        <button
+                                          type="button"
+                                          disabled={verifyingOrderId === ord.id}
+                                          onClick={() => void handleOrderStatusChange(ord, 'paid')}
+                                          className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 whitespace-nowrap"
+                                        >
+                                          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                          Approve
+                                        </button>
+                                      )}
+                                      <select
+                                        value={ord.status}
+                                        disabled={verifyingOrderId === ord.id}
+                                        onChange={(e) => {
+                                          const next = e.target.value as OrderStatus;
+                                          if (next === 'rejected') {
+                                            setReviewOrder(ord);
+                                            setRejectReasonDraft(ord.rejectionReason || '');
+                                            return;
+                                          }
+                                          void handleOrderStatusChange(ord, next);
+                                        }}
+                                        className="rounded border border-slate-200 bg-transparent px-2 py-1 text-[11px] capitalize dark:border-white/10"
+                                      >
+                                        <option value="paid">Paid</option>
+                                        <option value="pending">Pending</option>
+                                        <option value="rejected">Rejected</option>
+                                        <option value="refunded">Refunded</option>
+                                        <option value="failed">Failed</option>
+                                      </select>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           )}
 
@@ -1976,6 +1932,137 @@ export const AdminDashboardPage: React.FC = () => {
         onClose={() => setCourseModalOpen(false)}
       />
 
+      {/* Payment Review & Screenshot Verification Modal */}
+      {reviewOrder && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Review payment transaction"
+        >
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-white/12 dark:bg-[#0E172B]">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3 dark:border-white/[0.08]">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Transaction Details · {reviewOrder.orderNumber}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  {reviewOrder.userName} ({reviewOrder.userEmail})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setReviewOrder(null);
+                  setRejectReasonDraft('');
+                }}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
+                aria-label="Close review modal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/[0.08] dark:bg-[#0A1122]">
+                <div>
+                  <p className="text-[10px] text-slate-500">Course Package</p>
+                  <p className="font-semibold text-slate-900 dark:text-white">{reviewOrder.courseTitle}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-slate-500">Amount</p>
+                  <p className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
+                    {formatMoney(reviewOrder.amountInr, reviewOrder.amountUsd, currency)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-slate-500">Mode / Method</p>
+                  <p className="font-semibold">
+                    {reviewOrder.paymentMode === 'automatic' ? 'Online Gateway' : 'Manual UPI'} ·{' '}
+                    {reviewOrder.paymentMethod}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-slate-500">Current Status</p>
+                  <p className="font-bold capitalize">{reviewOrder.status}</p>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-[10px] text-slate-500">UTR / Transaction Reference</p>
+                  <p className="break-all font-mono font-semibold">
+                    {reviewOrder.utrNumber || reviewOrder.gatewayPaymentId || reviewOrder.transactionRef || '—'}
+                  </p>
+                </div>
+                {reviewOrder.paymentNote && (
+                  <div className="col-span-2">
+                    <p className="text-[10px] text-slate-500">Student Note</p>
+                    <p>{reviewOrder.paymentNote}</p>
+                  </div>
+                )}
+              </div>
+
+              {reviewOrder.screenshotUrl && isSafeUrl(reviewOrder.screenshotUrl) ? (
+                <div className="rounded-xl border border-slate-200 p-2 dark:border-white/[0.08]">
+                  <p className="mb-2 text-[11px] font-semibold text-amber-500">
+                    Uploaded Payment Screenshot (Verify actual bank credit before approving!)
+                  </p>
+                  <img
+                    src={reviewOrder.screenshotUrl}
+                    alt={`Payment receipt for ${reviewOrder.orderNumber}`}
+                    className="max-h-72 w-full rounded-lg bg-slate-900 object-contain"
+                  />
+                  <a
+                    href={reviewOrder.screenshotUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-blue-500 hover:underline"
+                  >
+                    Open full-size image <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              ) : (
+                <p className="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-center text-[11px] text-slate-400 dark:border-white/10">
+                  No payment screenshot attached to this order.
+                </p>
+              )}
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  Rejection Reason (shown to student if rejected)
+                </label>
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={rejectReasonDraft}
+                  onChange={(e) => setRejectReasonDraft(e.target.value)}
+                  placeholder="e.g. UTR not found in bank statement, wrong amount"
+                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-white/10 dark:bg-[#0A1122]"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={verifyingOrderId === reviewOrder.id}
+                  onClick={() => void handleOrderStatusChange(reviewOrder, 'rejected', rejectReasonDraft)}
+                  className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs font-semibold text-rose-500 hover:bg-rose-500/20 disabled:opacity-50"
+                >
+                  Reject Payment
+                </button>
+                <button
+                  type="button"
+                  disabled={verifyingOrderId === reviewOrder.id}
+                  onClick={() => void handleOrderStatusChange(reviewOrder, 'paid')}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Approve &amp; Unlock Course
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* User Course Access Manager Modal */}
       {managingUser && (
         <div
@@ -2005,40 +2092,55 @@ export const AdminDashboardPage: React.FC = () => {
               </button>
             </div>
 
-            <div className="mt-4 max-h-64 space-y-2 overflow-y-auto">
+            <div className="mt-4 max-h-72 space-y-2 overflow-y-auto pr-0.5">
               {courses.length === 0 ? (
                 <p className="text-xs text-slate-500">No course packages available.</p>
               ) : (
                 courses.map((c) => {
                   const checked = accessDraftIds.includes(c.id);
                   return (
-                    <label
+                    <div
                       key={c.id}
-                      className={`flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2.5 text-xs transition-colors ${
+                      className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs transition-colors ${
                         checked
-                          ? 'border-blue-500/40 bg-blue-500/10 text-slate-900 dark:text-white'
+                          ? 'border-cyan-500/40 bg-cyan-500/10 text-slate-900 dark:border-cyan-400/35 dark:text-white'
                           : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-white/[0.08] dark:bg-[#060B16] dark:text-slate-300'
                       }`}
                     >
-                      <span className="flex items-center gap-2.5 font-medium">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setAccessDraftIds((prev) => [...prev, c.id]);
-                            } else {
-                              setAccessDraftIds((prev) => prev.filter((id) => id !== c.id));
-                            }
-                          }}
-                          className="h-4 w-4 accent-blue-600"
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold">{c.title}</p>
+                        <p className="mt-0.5 font-mono text-[10px] text-slate-400 tabular-nums">
+                          {formatMoney(c.priceInr, c.priceUsd, currency)} ·{' '}
+                          <span className={checked ? 'font-sans font-semibold text-emerald-500 dark:text-emerald-400' : 'font-sans'}>
+                            {checked ? 'Access Granted' : 'Locked'}
+                          </span>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={checked}
+                        aria-label={`Toggle access to ${c.title}`}
+                        onClick={() => {
+                          if (checked) {
+                            setAccessDraftIds((prev) => prev.filter((id) => id !== c.id));
+                          } else {
+                            setAccessDraftIds((prev) => [...prev, c.id]);
+                          }
+                        }}
+                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 ${
+                          checked
+                            ? 'bg-gradient-to-r from-cyan-500 to-blue-600'
+                            : 'bg-slate-300 dark:bg-white/15'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                            checked ? 'translate-x-6' : 'translate-x-1'
+                          }`}
                         />
-                        {c.title}
-                      </span>
-                      <span className="font-mono text-[10px] text-slate-400">
-                        {formatMoney(c.priceInr, c.priceUsd, currency)}
-                      </span>
-                    </label>
+                      </button>
+                    </div>
                   );
                 })
               )}

@@ -363,6 +363,20 @@ export async function createPendingOrderWithAffiliateTracking(order: Order): Pro
   const batch = writeBatch(db);
   batch.set(doc(db, 'orders', order.id), order);
 
+  // Atomically reserve unique UTR / Transaction ID for manual payments so duplicate UTRs are rejected by Firestore rules
+  if (order.paymentMode === 'manual' && order.utrNumber) {
+    const normalizedRef = order.utrNumber.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (normalizedRef.length >= 6 && normalizedRef.length <= 40) {
+      batch.set(doc(db, 'paymentReferences', normalizedRef), {
+        ref: normalizedRef,
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        userId: order.userId,
+        createdAt: order.createdAt || new Date().toISOString(),
+      });
+    }
+  }
+
   if (
     order.affiliateId &&
     order.referralCode &&
@@ -399,6 +413,12 @@ export async function createPendingOrderWithAffiliateTracking(order: Order): Pro
   try {
     await batch.commit();
   } catch (err) {
+    const message = err instanceof Error ? err.message : String(err || '');
+    if (order.paymentMode === 'manual' && order.utrNumber && message.toLowerCase().includes('permission')) {
+      throw new Error(
+        'This Transaction ID / UTR has already been submitted or could not be verified. Please double-check your UTR or contact support.'
+      );
+    }
     handleFirestoreError(err, OperationType.CREATE, `orders/${order.id}`);
   }
 }
@@ -516,6 +536,8 @@ export async function adminSettleOrderAndCommission(params: {
   order: Order;
   newStatus: OrderStatus;
   defaultCommissionRate: number;
+  rejectionReason?: string;
+  verifiedBy?: string;
 }): Promise<{
   affiliateOrderCreated?: AffiliateOrder;
   affiliateOrderUpdated?: { id: string; paymentStatus: OrderStatus };
@@ -525,7 +547,7 @@ export async function adminSettleOrderAndCommission(params: {
   if (!isFirebaseConfigured || !db) return {};
   assertAdmin();
 
-  const { order, newStatus, defaultCommissionRate } = params;
+  const { order, newStatus, defaultCommissionRate, rejectionReason, verifiedBy } = params;
   const now = new Date().toISOString();
   const result: {
     affiliateOrderCreated?: AffiliateOrder;
@@ -534,8 +556,19 @@ export async function adminSettleOrderAndCommission(params: {
     commissionUpdated?: { id: string; status: CommissionStatus; note: string };
   } = {};
 
+  const orderUpdate: Record<string, unknown> = { status: newStatus, updatedAt: now };
+  if (newStatus === 'paid' || newStatus === 'rejected') {
+    orderUpdate.verifiedBy = (verifiedBy || auth?.currentUser?.email || 'admin').slice(0, 160);
+    orderUpdate.verifiedAt = now;
+  }
+  if (newStatus === 'rejected') {
+    orderUpdate.rejectionReason = (rejectionReason || '').trim().slice(0, 300);
+  } else if (newStatus === 'paid') {
+    orderUpdate.rejectionReason = '';
+  }
+
   const batch = writeBatch(db);
-  batch.update(doc(db, 'orders', order.id), { status: newStatus, updatedAt: now });
+  batch.update(doc(db, 'orders', order.id), orderUpdate);
 
   // Unlock course access ONLY when verified as paid
   if (newStatus === 'paid') {
@@ -651,7 +684,7 @@ export async function adminSettleOrderAndCommission(params: {
       });
       result.affiliateOrderUpdated = { id: order.id, paymentStatus: 'paid' };
     }
-  } else if (newStatus === 'refunded' || newStatus === 'failed') {
+  } else if (newStatus === 'refunded' || newStatus === 'failed' || newStatus === 'rejected') {
     const [aoSnap, comSnap] = await Promise.all([
       getDoc(doc(db, 'affiliateOrders', order.id)),
       getDoc(doc(db, 'commissions', order.id)),
@@ -669,7 +702,11 @@ export async function adminSettleOrderAndCommission(params: {
       const note =
         newStatus === 'refunded'
           ? 'Automatically reversed because the order was refunded.'
-          : 'Automatically rejected because the payment failed.';
+          : newStatus === 'rejected'
+            ? rejectionReason?.trim()
+              ? `Payment rejected: ${rejectionReason.trim().slice(0, 180)}`
+              : 'Automatically rejected because manual payment verification failed.'
+            : 'Automatically rejected because the payment failed.';
       batch.update(doc(db, 'commissions', order.id), {
         status: nextComStatus,
         note,

@@ -74,6 +74,24 @@
     linear-gradient(135deg, #0E0421 0%, #1F084F 52%, #381082 100%);
 }
 
+.bg-courses-showcase {
+  background-color: #060407;
+  background-image:
+    radial-gradient(ellipse 68% 42% at 50% 4%, rgba(158, 12, 58, 0.3) 0%, rgba(104, 18, 82, 0.14) 45%, transparent 75%),
+    radial-gradient(ellipse 55% 40% at 15% 22%, rgba(121, 0, 255, 0.2) 0%, transparent 70%),
+    radial-gradient(ellipse 55% 42% at 88% 76%, rgba(165, 10, 62, 0.24) 0%, transparent 70%),
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 56px 56px, 56px 56px;
+}
+
+.text-pink-purple-gradient {
+  background: linear-gradient(95deg, #FF0F6E 0%, #E11D74 48%, #B026FF 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
 .glass-light {
   background: rgba(255, 255, 255, 0.82);
   backdrop-filter: blur(14px);

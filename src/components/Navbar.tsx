@@ -66,12 +66,13 @@ const ICON_ACCENTS = {
 };
 
 export const Navbar: React.FC = () => {
-  const { currentUser, isVerifiedAdmin, logout } = useApp();
+  const { currentUser, isVerifiedAdmin, loading, logout } = useApp();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
 
+  const isAuthenticated = !loading && Boolean(currentUser?.uid);
   const enrolledCount = currentUser?.enrolledCourseIds.length ?? 0;
   const displayName = currentUser?.displayName?.trim() || 'Skill Flix Learner';
   const initials = displayName
@@ -189,22 +190,22 @@ export const Navbar: React.FC = () => {
             )}
           </nav>
 
-          {/* Right actions: Conditional Admin + Cart/Enrolled button + Auth CTAs + Mobile Profile */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-            {/* Desktop Auth Links */}
-            {!currentUser ? (
-              <div className="hidden lg:flex items-center gap-2.5">
+          {/* Right actions: Guest Login/Register CTAs OR Authenticated Admin/Cart/Profile */}
+          <div className="flex items-center gap-1.5 min-[390px]:gap-2 sm:gap-2.5 shrink-0">
+            {/* Guest Auth Buttons (visible on mobile and desktop, matching reference) */}
+            {!isAuthenticated ? (
+              <div className="flex items-center gap-1.5 min-[390px]:gap-2 sm:gap-2.5">
                 <Link
                   to="/login"
-                  className="rounded-full px-4 py-2 text-sm font-medium text-purple-100 hover:bg-white/10 hover:text-white whitespace-nowrap shrink-0 transition-colors"
+                  className="inline-flex h-[34px] min-[375px]:h-[38px] items-center justify-center rounded-full border border-white/80 bg-transparent px-3.5 min-[390px]:px-5 text-[12px] min-[375px]:text-[13.5px] font-semibold text-white whitespace-nowrap shrink-0 transition-all duration-150 hover:border-white hover:bg-white/10 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
                 >
                   Login
                 </Link>
                 <Link
                   to="/register"
-                  className="rounded-full bg-brand-gradient px-5 py-2 text-sm font-semibold text-white shadow-violet-glow whitespace-nowrap shrink-0 transition-transform duration-150 hover:-translate-y-0.5"
+                  className="inline-flex h-[34px] min-[375px]:h-[38px] items-center justify-center rounded-full bg-gradient-to-r from-[#A832FF] via-[#9333EA] to-[#7C3AED] px-3.5 min-[390px]:px-5 text-[12px] min-[375px]:text-[13.5px] font-semibold text-white shadow-[0_4px_18px_-4px_rgba(168,50,255,0.65)] whitespace-nowrap shrink-0 transition-all duration-150 hover:brightness-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
                 >
-                  Sign Up
+                  Register
                 </Link>
               </div>
             ) : (
@@ -230,36 +231,36 @@ export const Navbar: React.FC = () => {
               </Link>
             )}
 
-            {/* Cart / Enrolled count button */}
-            <button
-              type="button"
-              onClick={() => navigate(currentUser ? '/dashboard' : '/courses')}
-              aria-label={currentUser ? `My enrolled courses (${enrolledCount})` : 'Browse courses'}
-              className="relative inline-flex h-9 w-9 min-[375px]:h-10 min-[375px]:w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#2A0A6D] shadow-md transition-transform duration-150 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
-            >
-              <ShoppingCart className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
-              <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#7B1FFE] px-1 font-mono text-[10px] font-bold text-white tabular-nums ring-2 ring-[#160434]">
-                {enrolledCount}
-              </span>
-            </button>
+            {/* Authenticated-only Cart / Enrolled count button */}
+            {isAuthenticated && (
+              <button
+                type="button"
+                onClick={() => navigate('/dashboard')}
+                aria-label={`My enrolled courses (${enrolledCount})`}
+                className="relative inline-flex h-9 w-9 min-[375px]:h-10 min-[375px]:w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#2A0A6D] shadow-md transition-transform duration-150 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
+              >
+                <ShoppingCart className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#7B1FFE] px-1 font-mono text-[10px] font-bold text-white tabular-nums ring-2 ring-[#160434]">
+                  {enrolledCount}
+                </span>
+              </button>
+            )}
 
-            {/* Mobile Profile button (replaces right-side hamburger menu) */}
-            <button
-              type="button"
-              onClick={() => {
-                setMobileOpen(false);
-                navigate(currentUser ? '/dashboard?tab=profile' : '/login');
-              }}
-              aria-label={currentUser ? 'Open my profile' : 'Sign in to my account'}
-              title={currentUser ? 'My Profile' : 'Login / Profile'}
-              className={`inline-flex h-9 w-9 min-[375px]:h-10 min-[375px]:w-10 shrink-0 items-center justify-center rounded-full border backdrop-blur-md transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 lg:hidden ${
-                currentUser
-                  ? 'border-purple-300/45 bg-purple-500/25 text-white hover:bg-purple-500/35'
-                  : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
-              }`}
-            >
-              <User className="h-4 w-4 min-[375px]:h-[18px] min-[375px]:w-[18px]" aria-hidden="true" />
-            </button>
+            {/* Authenticated-only Mobile Profile button */}
+            {isAuthenticated && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  navigate('/dashboard?tab=profile');
+                }}
+                aria-label="Open my profile"
+                title="My Profile"
+                className="inline-flex h-9 w-9 min-[375px]:h-10 min-[375px]:w-10 shrink-0 items-center justify-center rounded-full border border-purple-300/45 bg-purple-500/25 text-white backdrop-blur-md transition-colors hover:bg-purple-500/35 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 lg:hidden"
+              >
+                <User className="h-4 w-4 min-[375px]:h-[18px] min-[375px]:w-[18px]" aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
       </header>

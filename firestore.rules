@@ -132,14 +132,62 @@ service cloud.firestore {
         (!('amountUsd' in data) || (data.amountUsd is number && data.amountUsd >= 0 && data.amountUsd <= 1000000)) &&
         (!('currency' in data) || (data.currency in ['INR', 'USD'])) &&
         (!('paymentMethod' in data) || (data.paymentMethod in ['UPI', 'Card', 'NetBanking', 'Wallet'])) &&
+        (!('paymentMode' in data) || (data.paymentMode in ['manual', 'automatic'])) &&
         (!('transactionRef' in data) || (data.transactionRef is string && data.transactionRef.size() <= 120)) &&
+        (!('utrNumber' in data) || (data.utrNumber is string && data.utrNumber.size() <= 40)) &&
+        (!('screenshotUrl' in data) || isSafeUrlValue(data.screenshotUrl)) &&
+        (!('screenshotPath' in data) || (data.screenshotPath is string && data.screenshotPath.size() <= 400)) &&
+        (!('gatewayProvider' in data) || (data.gatewayProvider in ['razorpay', 'cashfree', 'stripe', 'custom'])) &&
+        (!('gatewayOrderId' in data) || (data.gatewayOrderId is string && data.gatewayOrderId.size() <= 120)) &&
+        (!('gatewayPaymentId' in data) || (data.gatewayPaymentId is string && data.gatewayPaymentId.size() <= 120)) &&
         (!('paymentNote' in data) || (data.paymentNote is string && data.paymentNote.size() <= 240)) &&
+        (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300)) &&
+        (!('verifiedBy' in data) || (data.verifiedBy is string && data.verifiedBy.size() <= 160)) &&
+        (!('verifiedAt' in data) || (data.verifiedAt is string && data.verifiedAt.size() <= 64)) &&
         (!('affiliateId' in data) || (data.affiliateId is string && data.affiliateId.size() <= 128)) &&
         (!('referralCode' in data) || (data.referralCode is string && (data.referralCode == '' || isValidReferralCode(data.referralCode)))) &&
         (!('referralClickId' in data) || (data.referralClickId is string && data.referralClickId.size() <= 128)) &&
-        data.status in ['paid', 'pending', 'refunded', 'failed'] &&
+        data.status in ['paid', 'pending', 'refunded', 'failed', 'rejected'] &&
         (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
         (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidPaymentRef(refId) {
+      return refId is string && refId.size() >= 6 && refId.size() <= 40 && refId.matches('^[A-Z0-9]+$');
+    }
+
+    function isValidPaymentReferenceDoc(data, refId) {
+      return data.keys().hasAll(['ref', 'orderId', 'userId', 'createdAt']) &&
+        data.keys().hasOnly(['ref', 'orderId', 'orderNumber', 'userId', 'createdAt']) &&
+        data.ref == refId &&
+        isValidPaymentRef(refId) &&
+        data.orderId is string && isValidId(data.orderId) &&
+        (!('orderNumber' in data) || (data.orderNumber is string && data.orderNumber.size() <= 40)) &&
+        data.userId is string && isValidId(data.userId) &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidPaymentConfig(data) {
+      return data.keys().hasAll(['manualEnabled', 'upiId', 'autoEnabled', 'gatewayProvider', 'gatewayMode']) &&
+        data.keys().hasOnly([
+          'manualEnabled', 'upiId', 'payeeName', 'requireScreenshot', 'manualInstructions',
+          'autoEnabled', 'gatewayProvider', 'gatewayMode', 'publicKeyId', 'autoInstructions',
+          'supportEmail', 'supportWhatsapp', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.manualEnabled is bool &&
+        data.upiId is string && data.upiId.size() <= 120 &&
+        (!('payeeName' in data) || (data.payeeName is string && data.payeeName.size() <= 100)) &&
+        (!('requireScreenshot' in data) || data.requireScreenshot is bool) &&
+        (!('manualInstructions' in data) || (data.manualInstructions is string && data.manualInstructions.size() <= 1000)) &&
+        data.autoEnabled is bool &&
+        data.gatewayProvider in ['razorpay', 'cashfree', 'stripe', 'custom'] &&
+        data.gatewayMode in ['test', 'live'] &&
+        (!('publicKeyId' in data) || (data.publicKeyId is string && data.publicKeyId.size() <= 140)) &&
+        (!('autoInstructions' in data) || (data.autoInstructions is string && data.autoInstructions.size() <= 1000)) &&
+        (!('supportEmail' in data) || (data.supportEmail is string && data.supportEmail.size() <= 160)) &&
+        (!('supportWhatsapp' in data) || (data.supportWhatsapp is string && data.supportWhatsapp.size() <= 32)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64)) &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 160));
     }
 
     function isValidContactMessage(data) {
@@ -255,7 +303,7 @@ service cloud.firestore {
         data.orderAmountInr is number && data.orderAmountInr >= 0 && data.orderAmountInr <= 10000000 &&
         (!('orderAmountUsd' in data) || (data.orderAmountUsd is number && data.orderAmountUsd >= 0 && data.orderAmountUsd <= 1000000)) &&
         (!('currency' in data) || (data.currency in ['INR', 'USD'])) &&
-        data.paymentStatus in ['paid', 'pending', 'refunded', 'failed'] &&
+        data.paymentStatus in ['paid', 'pending', 'refunded', 'failed', 'rejected'] &&
         data.commissionRate is number && data.commissionRate >= 0 && data.commissionRate <= 100 &&
         data.commissionAmountInr is number && data.commissionAmountInr >= 0 && data.commissionAmountInr <= 10000000 &&
         (!('purchasedAt' in data) || (data.purchasedAt is string && data.purchasedAt.size() <= 64)) &&
@@ -368,7 +416,7 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(userId);
     }
 
-    // ---- Orders (Students create ONLY pending orders; paid status requires admin/trusted backend verification) ----
+    // ---- Orders (Students create ONLY pending orders; paid/rejected requires admin/trusted backend verification) ----
     match /orders/{orderId} {
       allow get: if isValidId(orderId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
       allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
@@ -377,11 +425,43 @@ service cloud.firestore {
         (isSignedIn()
           && incoming().userId == request.auth.uid
           && incoming().status == 'pending'
+          && !('verifiedBy' in incoming())
+          && !('verifiedAt' in incoming())
+          && !('rejectionReason' in incoming())
           && (!('affiliateId' in incoming()) || incoming().affiliateId == '' || incoming().affiliateId != request.auth.uid)
-          && exists(/databases/$(database)/documents/courses/$(incoming().courseId)))
+          && (
+            !('paymentMode' in incoming()) ||
+            incoming().paymentMode != 'manual' ||
+            !('utrNumber' in incoming()) ||
+            incoming().utrNumber == '' ||
+            (isValidPaymentRef(incoming().utrNumber)
+              && existsAfter(/databases/$(database)/documents/paymentReferences/$(incoming().utrNumber))
+              && getAfter(/databases/$(database)/documents/paymentReferences/$(incoming().utrNumber)).data.orderId == orderId
+              && getAfter(/databases/$(database)/documents/paymentReferences/$(incoming().utrNumber)).data.userId == request.auth.uid)
+          )
+          && exists(/databases/$(database)/documents/courses/$(incoming().courseId))
+          && incoming().amountInr == get(/databases/$(database)/documents/courses/$(incoming().courseId)).data.priceInr)
       );
       allow update: if isAdmin() && isValidId(orderId) && isValidOrder(incoming());
       allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // ---- Payment Reference Uniqueness Lock (blocks duplicate UTR submissions across orders) ----
+    match /paymentReferences/{refId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidPaymentRef(refId)
+        && isValidPaymentReferenceDoc(incoming(), refId)
+        && (
+          isAdmin() ||
+          (isSignedIn()
+            && incoming().userId == request.auth.uid
+            && existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId))
+            && getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.userId == request.auth.uid
+            && getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.status == 'pending'
+            && getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.utrNumber == refId)
+        );
+      allow update: if false;
+      allow delete: if isAdmin() && isValidPaymentRef(refId);
     }
 
     // ---- Affiliate Profiles (1 per UID; PII restricted to owner & verified Google admins) ----
@@ -520,11 +600,14 @@ service cloud.firestore {
       allow update, delete: if isAdmin() && isValidId(messageId);
     }
 
-    // ---- Platform Settings & Website Content ----
+    // ---- Platform Settings & Centralized Payment Config ----
     match /settings/{settingId} {
-      allow get: if settingId == 'global';
+      allow get: if settingId == 'global' || settingId == 'paymentConfig';
       allow list: if isAdmin();
-      allow create, update: if isAdmin() && isValidId(settingId) && isValidSettings(incoming());
+      allow create, update: if isAdmin() && (
+        (settingId == 'global' && isValidSettings(incoming())) ||
+        (settingId == 'paymentConfig' && isValidPaymentConfig(incoming()))
+      );
       allow delete: if false;
     }
 

@@ -6,16 +6,13 @@ import {
   BookOpen,
   Check,
   ChevronDown,
-  Clapperboard,
   GraduationCap,
   Headphones,
   Play,
-  Rocket,
   ShieldCheck,
   Star,
   TrendingUp,
   Users,
-  Video,
   Wallet,
   Zap,
 } from 'lucide-react';
@@ -27,6 +24,7 @@ import {
   TESTIMONIALS,
 } from '../data/seedData';
 import { CourseCard } from '../components/CourseCard';
+import { CourseShowcaseCarousel } from '../components/CourseShowcaseCarousel';
 import { FloatingIcon } from '../components/FloatingIcon';
 
 export const HomePage: React.FC = () => {
@@ -55,10 +53,16 @@ export const HomePage: React.FC = () => {
     return publishedCourses.filter((c) => c.categoryId === selectedCategory);
   }, [publishedCourses, selectedCategory]);
 
-  const featuredCourses = useMemo(
-    () => publishedCourses.filter((c) => c.featured).slice(0, 3),
-    [publishedCourses]
-  );
+  // Ordered showcase packages for the Our Courses carousel (uses real live/loaded course records)
+  const showcaseCourses = useMemo(() => {
+    const preferredOrder = ['editing-pro', 'content-creation', 'mentorship'];
+    const ordered: typeof publishedCourses = [];
+    for (const slug of preferredOrder) {
+      const match = publishedCourses.find((c) => c.slug === slug);
+      if (match) ordered.push(match);
+    }
+    return ordered.length > 0 ? ordered : publishedCourses.slice(0, 3);
+  }, [publishedCourses]);
 
   // Real computed total from actual course records (no fabricated numbers)
   const totalStudentsCount = useMemo(
@@ -253,114 +257,62 @@ export const HomePage: React.FC = () => {
           >
             <path
               d="M0,48 C280,120 560,0 920,62 C1160,104 1320,82 1440,56 L1440,120 L0,120 Z"
-              fill="rgba(216,180,254,0.32)"
+              fill="rgba(225,29,116,0.22)"
             />
             <path
               d="M0,70 C360,12 720,128 1120,62 C1260,38 1360,46 1440,68 L1440,120 L0,120 Z"
-              fill="#F6F2FF"
+              fill="#060407"
             />
           </svg>
         </div>
       </section>
 
       {/* ============================================================
-          2. POPULAR COURSES SECTION
+          2. OUR COURSES SHOWCASE & POPULAR COURSES SECTION
       ============================================================ */}
-      <section id="courses" className="relative bg-[#F6F2FF] py-14 sm:py-20">
-        <div className="mx-auto max-w-7xl px-5 sm:px-8">
+      <section
+        id="courses"
+        className="bg-courses-showcase relative overflow-x-hidden py-14 text-white sm:py-20"
+      >
+        <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-8">
+          {/* 1. Section Header matching reference */}
           <div className="flex flex-col items-center text-center">
-            <span className="inline-flex items-center rounded-full bg-brand-gradient px-4 py-1 text-xs font-semibold text-white shadow-violet-glow">
-              Our Courses
+            <span className="inline-flex items-center rounded-full border border-white/[0.15] bg-white/[0.06] px-5 py-2 text-[11px] font-semibold tracking-[0.22em] text-white/95 backdrop-blur-md sm:text-xs">
+              WELCOME TO SKILLFLIX
             </span>
-            <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-[#0E0A1F] sm:text-4xl">
-              Popular <span className="text-brand-gradient">Courses</span>
+            <h2 className="text-pink-purple-gradient mt-5 font-display text-[clamp(2.25rem,9vw,3.75rem)] font-extrabold leading-[1.04] tracking-tight uppercase">
+              OUR COURSES
             </h2>
-            <p className="mt-2 max-w-xl text-sm text-slate-600 sm:text-base">
+          </div>
+
+          {/* 2. Featured Course Carousel */}
+          <div className="mt-8 sm:mt-10">
+            <CourseShowcaseCarousel courses={showcaseCourses} />
+          </div>
+
+          {/* 3. Lower Section Header: POPULAR COURSES */}
+          <div className="mt-16 border-t border-white/[0.08] pt-14 text-center sm:mt-20 sm:pt-16">
+            <p className="text-xs font-semibold tracking-[0.2em] text-white/90 uppercase sm:text-sm">
+              POPULAR COURSES
+            </p>
+            <h3 className="text-pink-purple-gradient mx-auto mt-3 max-w-3xl font-display text-[clamp(1.75rem,6.8vw,3rem)] font-extrabold leading-[1.1] tracking-tight text-balance uppercase">
+              PICK A COURSE TO GET STARTED
+            </h3>
+            <p className="mx-auto mt-3 max-w-xl text-sm text-zinc-400 sm:text-base">
               Upgrade your skills across Editing, Content Creation, and Founder Mentorship — synced live with Skill Flix Pro.
             </p>
           </div>
 
-          {/* 3 Main Category Showcase Cards */}
-          {categories.length > 0 && (
-            <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-3">
-              {categories.slice(0, 3).map((cat) => {
-                const isSelected = selectedCategory === cat.id;
-                const lower = cat.name.toLowerCase();
-                const Icon = lower.includes('edit')
-                  ? Clapperboard
-                  : lower.includes('content')
-                    ? Video
-                    : Rocket;
-                const count = publishedCourses.filter((c) => c.categoryId === cat.id).length;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setSelectedCategory(isSelected ? 'all' : cat.id)}
-                    className={`group flex flex-col items-start rounded-3xl border p-6 text-left transition-all duration-200 ${
-                      isSelected
-                        ? 'border-[#7B1FFE] bg-brand-gradient text-white shadow-violet-glow'
-                        : 'border-purple-900/[0.08] bg-white text-[#0E0A1F] shadow-card-soft hover:-translate-y-1 hover:border-purple-400/60'
-                    }`}
-                  >
-                    <div className="flex w-full items-center justify-between">
-                      <span
-                        className={`inline-flex h-11 w-11 items-center justify-center rounded-2xl ${
-                          isSelected
-                            ? 'bg-white/20 text-white'
-                            : 'bg-[#7B1FFE]/10 text-[#7B1FFE]'
-                        }`}
-                      >
-                        <Icon className="h-5 w-5" aria-hidden="true" />
-                      </span>
-                      <span
-                        className={`font-mono text-xs font-semibold tabular-nums ${
-                          isSelected ? 'text-purple-100' : 'text-slate-500'
-                        }`}
-                      >
-                        {count} {count === 1 ? 'course' : 'courses'}
-                      </span>
-                    </div>
-                    <h3 className="mt-4 font-display text-lg font-bold">{cat.name}</h3>
-                    <p
-                      className={`mt-1 text-xs leading-relaxed ${
-                        isSelected ? 'text-purple-100/90' : 'text-slate-600'
-                      }`}
-                    >
-                      {cat.description}
-                    </p>
-                    {cat.topics && cat.topics.length > 0 && (
-                      <div className="mt-4 flex flex-wrap gap-1.5">
-                        {cat.topics.slice(0, 7).map((topic) => (
-                          <span
-                            key={topic}
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                              isSelected
-                                ? 'bg-white/15 text-white'
-                                : 'bg-[#F6F2FF] text-[#4C1D95]'
-                            }`}
-                          >
-                            {topic}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Currency & Category Controls */}
+          {/* Existing Category Filter Controls & Currency Switch */}
           <div className="mt-8 flex flex-col items-center justify-between gap-4 sm:flex-row">
             <div className="flex w-full items-center gap-2 overflow-x-auto pb-1 sm:w-auto">
               <button
                 type="button"
                 onClick={() => setSelectedCategory('all')}
-                className={`rounded-full px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
+                className={`min-h-[40px] rounded-full px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
                   selectedCategory === 'all'
-                    ? 'bg-[#0E0A1F] text-white shadow-sm'
-                    : 'bg-white text-slate-600 border border-purple-900/10 hover:border-purple-400/50 hover:text-[#2A0A6D]'
+                    ? 'bg-gradient-to-r from-[#FF0F6E] to-[#B026FF] text-white shadow-[0_8px_22px_-8px_rgba(255,15,110,0.65)]'
+                    : 'border border-white/15 bg-white/[0.06] text-zinc-200 hover:border-white/30 hover:text-white'
                 }`}
               >
                 All ({publishedCourses.length})
@@ -370,10 +322,10 @@ export const HomePage: React.FC = () => {
                   key={cat.id}
                   type="button"
                   onClick={() => setSelectedCategory(cat.id)}
-                  className={`rounded-full px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
+                  className={`min-h-[40px] rounded-full px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
                     selectedCategory === cat.id
-                      ? 'bg-[#0E0A1F] text-white shadow-sm'
-                      : 'bg-white text-slate-600 border border-purple-900/10 hover:border-purple-400/50 hover:text-[#2A0A6D]'
+                      ? 'bg-gradient-to-r from-[#FF0F6E] to-[#B026FF] text-white shadow-[0_8px_22px_-8px_rgba(255,15,110,0.65)]'
+                      : 'border border-white/15 bg-white/[0.06] text-zinc-200 hover:border-white/30 hover:text-white'
                   }`}
                 >
                   {cat.name}
@@ -381,14 +333,14 @@ export const HomePage: React.FC = () => {
               ))}
             </div>
 
-            <div className="inline-flex shrink-0 items-center rounded-full border border-purple-200 bg-white p-1 shadow-sm">
+            <div className="inline-flex shrink-0 items-center rounded-full border border-white/15 bg-white/[0.06] p-1">
               <button
                 type="button"
                 onClick={() => setCurrency('INR')}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                className={`min-h-[34px] rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                   currency === 'INR'
-                    ? 'bg-brand-gradient text-white'
-                    : 'text-slate-600 hover:text-[#0E0A1F]'
+                    ? 'bg-gradient-to-r from-[#FF0F6E] to-[#B026FF] text-white'
+                    : 'text-zinc-300 hover:text-white'
                 }`}
               >
                 ₹ INR
@@ -396,10 +348,10 @@ export const HomePage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setCurrency('USD')}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                className={`min-h-[34px] rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                   currency === 'USD'
-                    ? 'bg-brand-gradient text-white'
-                    : 'text-slate-600 hover:text-[#0E0A1F]'
+                    ? 'bg-gradient-to-r from-[#FF0F6E] to-[#B026FF] text-white'
+                    : 'text-zinc-300 hover:text-white'
                 }`}
               >
                 $ USD
@@ -408,9 +360,9 @@ export const HomePage: React.FC = () => {
           </div>
 
           {filteredCourses.length === 0 ? (
-            <div className="mt-10 rounded-3xl border border-purple-200 bg-white p-12 text-center shadow-card-soft">
-              <p className="font-display text-lg font-bold text-[#0E0A1F]">No courses in this category yet</p>
-              <p className="mt-1 text-sm text-slate-600">
+            <div className="mt-10 rounded-3xl border border-white/10 bg-[#0B0B10] p-12 text-center">
+              <p className="font-display text-lg font-bold text-white">No courses in this category yet</p>
+              <p className="mt-1 text-sm text-zinc-400">
                 New courses in this category are coming soon. Check back shortly!
               </p>
             </div>
@@ -425,7 +377,7 @@ export const HomePage: React.FC = () => {
           <div className="mt-10 text-center">
             <Link
               to="/courses"
-              className="inline-flex items-center gap-2 rounded-full border border-purple-300 bg-white px-6 py-3 text-sm font-semibold text-[#2A0A6D] shadow-sm transition-all hover:border-[#7B1FFE] hover:bg-purple-50"
+              className="inline-flex min-h-[46px] items-center gap-2 rounded-full border border-white/20 bg-white/[0.06] px-6 py-3 text-sm font-semibold text-white transition-all hover:border-pink-400/50 hover:bg-white/[0.12]"
             >
               View All Courses
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -433,33 +385,6 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
       </section>
-
-      {/* ============================================================
-          3. FEATURED COURSES SPOTLIGHT
-      ============================================================ */}
-      {featuredCourses.length > 0 && (
-        <section className="bg-white py-16 sm:py-20">
-          <div className="mx-auto max-w-7xl px-5 sm:px-8">
-            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-              <div>
-                <p className="text-sm font-semibold text-[#7B1FFE]">Flagship Picks</p>
-                <h2 className="mt-1 font-display text-3xl font-bold tracking-tight text-[#0E0A1F] sm:text-4xl">
-                  Featured <span className="text-brand-gradient">Courses</span>
-                </h2>
-              </div>
-              <p className="max-w-md text-sm text-slate-600">
-                Our most comprehensive bundles combining technical mastery, project files, and real monetization blueprints.
-              </p>
-            </div>
-
-            <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {featuredCourses.map((course) => (
-                <CourseCard key={course.id} course={course} variant="featured" />
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* ============================================================
           4. WHY CHOOSE SKILL FLIX

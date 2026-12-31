@@ -44,13 +44,20 @@ import {
   createPendingOrderWithAffiliateTracking,
   fetchUserReferralAttribution,
 } from '../lib/affiliateService';
+import {
+  DEFAULT_PAYMENT_CONFIG,
+  fetchPaymentConfig,
+  savePaymentConfigRemote,
+} from '../lib/paymentService';
 import type {
   Category,
   ContactMessage,
   Course,
   Currency,
   Order,
+  OrderPaymentMeta,
   OrderStatus,
+  PaymentConfig,
   PaymentMethod,
   PlatformSettings,
   ToastItem,
@@ -74,6 +81,7 @@ interface AppContextValue {
   orders: Order[];
   messages: ContactMessage[];
   settings: PlatformSettings;
+  paymentConfig: PaymentConfig;
   toasts: ToastItem[];
   notify: (title: string, description?: string, type?: ToastItem['type']) => void;
   dismissToast: (id: string) => void;
@@ -102,9 +110,15 @@ interface AppContextValue {
     course: Course,
     paymentMethod: PaymentMethod,
     currencyOverride?: Currency,
-    paymentNote?: string
+    paymentNote?: string,
+    paymentMeta?: OrderPaymentMeta,
+    orderIdOverride?: string
   ) => Promise<Order>;
-  updateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void>;
+  updateOrderStatus: (
+    orderId: string,
+    status: OrderStatus,
+    options?: { rejectionReason?: string }
+  ) => Promise<void>;
   // Users & Affiliates
   updateUserRole: (userUid: string, role: UserRole) => Promise<void>;
   updateUserStatus: (userUid: string, status: UserStatus) => Promise<void>;
@@ -115,6 +129,7 @@ interface AppContextValue {
   toggleMessageStatus: (messageId: string) => Promise<void>;
   // Settings
   updateSettings: (updates: Partial<PlatformSettings>) => Promise<void>;
+  updatePaymentConfig: (updates: Partial<PaymentConfig>) => Promise<PaymentConfig>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -134,6 +149,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [orders, setOrders] = useState<Order[]>([]);
   const [messages, setMessages] = useState<ContactMessage[]>([]);
   const [settings, setSettings] = useState<PlatformSettings>(INITIAL_SETTINGS);
+  const [paymentConfig, setPaymentConfig] = useState<PaymentConfig>(DEFAULT_PAYMENT_CONFIG);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const dismissToast = useCallback((id: string) => {
@@ -160,7 +176,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (mounted) setFirebaseConnectionState(conn);
 
       if (!isFirebaseConfigured || !auth) {
-        const data = await loadInitialData(false);
+        const [data, pCfg] = await Promise.all([loadInitialData(false), fetchPaymentConfig()]);
         if (!mounted) return;
         setCourses(data.courses);
         setCategories(data.categories);
@@ -168,6 +184,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setOrders(data.orders);
         setMessages(data.messages);
         setSettings(data.settings);
+        setPaymentConfig(pCfg);
         setCurrency(data.settings.defaultCurrency || 'INR');
 
         const savedUid = getSavedPreviewSessionUid();
@@ -222,7 +239,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setCurrentUser(null);
         }
 
-        const data = await loadInitialData(verifiedAdmin);
+        const [data, pCfg] = await Promise.all([loadInitialData(verifiedAdmin), fetchPaymentConfig()]);
         if (!mounted) return;
         setCourses(data.courses);
         setCategories(data.categories);
@@ -230,6 +247,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setOrders(data.orders);
         setMessages(data.messages);
         setSettings(data.settings);
+        setPaymentConfig(pCfg);
         setCurrency(data.settings.defaultCurrency || 'INR');
         setLoading(false);
       });
@@ -249,13 +267,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const refreshData = useCallback(async (adminFlag: boolean) => {
-    const data = await loadInitialData(adminFlag);
+    const [data, pCfg] = await Promise.all([loadInitialData(adminFlag), fetchPaymentConfig()]);
     setCourses(data.courses);
     setCategories(data.categories);
     setUsers(data.users);
     setOrders(data.orders);
     setMessages(data.messages);
     setSettings(data.settings);
+    setPaymentConfig(pCfg);
   }, []);
 
   const publishedCourses = useMemo(() => courses.filter((c) => c.published), [courses]);
@@ -534,21 +553,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       course: Course,
       paymentMethod: PaymentMethod,
       currencyOverride?: Currency,
-      paymentNote = ''
+      paymentNote = '',
+      paymentMeta?: OrderPaymentMeta,
+      orderIdOverride?: string
     ) => {
       if (!currentUser) {
         throw new Error('Please sign in to submit an enrollment order.');
       }
+      const orderId = orderIdOverride && orderIdOverride.trim() ? orderIdOverride.trim() : uid('ord');
       const orderNum = `SF-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
       const cleanedNote = paymentNote.trim().slice(0, 240);
+      const cleanedUtr = paymentMeta?.utrNumber
+        ? paymentMeta.utrNumber.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 40)
+        : '';
 
       let attribution: { affiliateId: string; referralCode: string; clickId: string } | null = null;
       if (isFirebaseConfigured) {
         attribution = await fetchUserReferralAttribution(currentUser.uid);
       }
 
+      const txRef = cleanedUtr
+        ? cleanedUtr
+        : paymentMeta?.gatewayPaymentId
+          ? paymentMeta.gatewayPaymentId.slice(0, 120)
+          : paymentMeta?.gatewayOrderId
+            ? paymentMeta.gatewayOrderId.slice(0, 120)
+            : cleanedNote
+              ? cleanedNote.slice(0, 120)
+              : 'PENDING-VERIFICATION';
+
       const newOrder: Order = {
-        id: uid('ord'),
+        id: orderId,
         orderNumber: orderNum,
         userId: currentUser.uid,
         userName: currentUser.displayName,
@@ -559,7 +594,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         amountUsd: course.priceUsd,
         currency: currencyOverride || currency,
         paymentMethod,
-        transactionRef: cleanedNote ? cleanedNote.slice(0, 120) : 'PENDING-VERIFICATION',
+        paymentMode: paymentMeta?.paymentMode || 'manual',
+        transactionRef: txRef,
+        ...(cleanedUtr ? { utrNumber: cleanedUtr } : {}),
+        ...(paymentMeta?.screenshotUrl ? { screenshotUrl: paymentMeta.screenshotUrl } : {}),
+        ...(paymentMeta?.screenshotPath ? { screenshotPath: paymentMeta.screenshotPath } : {}),
+        ...(paymentMeta?.gatewayProvider ? { gatewayProvider: paymentMeta.gatewayProvider } : {}),
+        ...(paymentMeta?.gatewayOrderId ? { gatewayOrderId: paymentMeta.gatewayOrderId } : {}),
+        ...(paymentMeta?.gatewayPaymentId ? { gatewayPaymentId: paymentMeta.gatewayPaymentId } : {}),
         paymentNote: cleanedNote,
         status: 'pending',
         affiliateId: attribution?.affiliateId || '',
@@ -590,8 +632,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const updateOrderStatus = useCallback(
-    async (orderId: string, status: OrderStatus) => {
+    async (
+      orderId: string,
+      status: OrderStatus,
+      options?: { rejectionReason?: string }
+    ) => {
       const target = orders.find((o) => o.id === orderId);
+      const now = new Date().toISOString();
+      const verifiedBy = currentUser?.email || 'admin';
+      const rejectionReason = options?.rejectionReason?.trim().slice(0, 300) || '';
+
       if (isFirebaseConfigured && target && isVerifiedAdmin) {
         const settlement = await adminSettleOrderAndCommission({
           order: target,
@@ -600,10 +650,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             typeof settings.defaultCommissionRate === 'number'
               ? settings.defaultCommissionRate
               : 50,
+          rejectionReason,
+          verifiedBy,
         });
         setOrders((prev) => {
           const next = prev.map((o) =>
-            o.id === orderId ? { ...o, status, updatedAt: new Date().toISOString() } : o
+            o.id === orderId
+              ? {
+                  ...o,
+                  status,
+                  updatedAt: now,
+                  ...(status === 'paid' || status === 'rejected'
+                    ? { verifiedBy, verifiedAt: now }
+                    : {}),
+                  ...(status === 'rejected'
+                    ? { rejectionReason }
+                    : status === 'paid'
+                      ? { rejectionReason: '' }
+                      : {}),
+                }
+              : o
           );
           persistLocalOrders(next);
           return next;
@@ -635,15 +701,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
 
-      await updateOrderRemote(orderId, { status });
+      const patch: Partial<Order> = {
+        status,
+        updatedAt: now,
+        ...(status === 'paid' || status === 'rejected' ? { verifiedBy, verifiedAt: now } : {}),
+        ...(status === 'rejected' ? { rejectionReason } : status === 'paid' ? { rejectionReason: '' } : {}),
+      };
+      await updateOrderRemote(orderId, patch);
       setOrders((prev) => {
-        const next = prev.map((o) => (o.id === orderId ? { ...o, status } : o));
+        const next = prev.map((o) => (o.id === orderId ? { ...o, ...patch } : o));
         persistLocalOrders(next);
         return next;
       });
       notify('Order updated', `Status changed to ${status}.`);
     },
-    [orders, isVerifiedAdmin, settings.defaultCommissionRate, notify]
+    [orders, isVerifiedAdmin, currentUser, settings.defaultCommissionRate, notify]
   );
 
   // User & Affiliate Admin Actions
@@ -760,6 +832,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [settings, notify]
   );
 
+  const updatePaymentConfig = useCallback(
+    async (updates: Partial<PaymentConfig>) => {
+      const merged: PaymentConfig = { ...paymentConfig, ...updates };
+      const saved = await savePaymentConfigRemote(merged);
+      setPaymentConfig(saved);
+      notify('Payment settings saved', 'Centralized payment configuration updated.');
+      return saved;
+    },
+    [paymentConfig, notify]
+  );
+
   const value = useMemo<AppContextValue>(
     () => ({
       loading,
@@ -776,6 +859,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       orders,
       messages,
       settings,
+      paymentConfig,
       toasts,
       notify,
       dismissToast,
@@ -804,6 +888,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       submitContactMessage,
       toggleMessageStatus,
       updateSettings,
+      updatePaymentConfig,
     }),
     [
       loading,
@@ -818,6 +903,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       orders,
       messages,
       settings,
+      paymentConfig,
       toasts,
       notify,
       dismissToast,
@@ -846,6 +932,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       submitContactMessage,
       toggleMessageStatus,
       updateSettings,
+      updatePaymentConfig,
     ]
   );
 

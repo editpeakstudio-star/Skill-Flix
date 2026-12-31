@@ -28,6 +28,7 @@ import {
   INITIAL_ORDERS,
   INITIAL_SETTINGS,
   INITIAL_USERS,
+  PREMIUM_COURSES,
 } from '../data/seedData';
 import type {
   Category,
@@ -90,11 +91,20 @@ export function slugify(text: string): string {
     .replace(/(^-|-$)/g, '');
 }
 
+function mergeMissingPremiumCourses(existing: Course[]): Course[] {
+  const existingIds = new Set(existing.map((c) => c.id));
+  const existingSlugs = new Set(existing.map((c) => c.slug.toLowerCase()));
+  const additions = PREMIUM_COURSES.filter(
+    (c) => !existingIds.has(c.id) && !existingSlugs.has(c.slug.toLowerCase())
+  );
+  return additions.length > 0 ? [...additions, ...existing] : existing;
+}
+
 // -------- Bootstrap Load (real Firestore data when connected) --------
 export async function loadInitialData(isAdminUser: boolean) {
   if (!isFirebaseConfigured || !db) {
     return {
-      courses: readLocal<Course[]>(STORAGE_KEYS.courses, INITIAL_COURSES),
+      courses: mergeMissingPremiumCourses(readLocal<Course[]>(STORAGE_KEYS.courses, INITIAL_COURSES)),
       categories: readLocal<Category[]>(STORAGE_KEYS.categories, INITIAL_CATEGORIES),
       users: readLocal<UserProfile[]>(STORAGE_KEYS.users, INITIAL_USERS),
       orders: readLocal<Order[]>(STORAGE_KEYS.orders, INITIAL_ORDERS),
@@ -115,10 +125,12 @@ export async function loadInitialData(isAdminUser: boolean) {
       ? query(collection(db, 'courses'), limit(150))
       : query(collection(db, 'courses'), where('published', '==', true), limit(150));
     const snap = await getDocs(cQuery);
-    courses = snap.docs.map((d) => ({ ...(d.data() as Course), id: d.id }));
+    courses = mergeMissingPremiumCourses(
+      snap.docs.map((d) => ({ ...(d.data() as Course), id: d.id }))
+    );
   } catch (err) {
     console.error('Failed to load courses from Firestore:', err);
-    courses = [];
+    courses = mergeMissingPremiumCourses([]);
   }
 
   try {

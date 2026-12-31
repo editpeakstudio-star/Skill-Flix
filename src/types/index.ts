@@ -2,9 +2,49 @@ export type Currency = 'INR' | 'USD';
 
 export type UserRole = 'student' | 'instructor' | 'admin';
 export type UserStatus = 'active' | 'suspended';
-export type OrderStatus = 'paid' | 'pending' | 'refunded' | 'failed';
+export type OrderStatus = 'paid' | 'pending' | 'refunded' | 'failed' | 'rejected';
 export type PaymentMethod = 'UPI' | 'Card' | 'NetBanking' | 'Wallet';
+export type PaymentMode = 'manual' | 'automatic';
+export type PaymentGatewayProvider = 'razorpay' | 'cashfree' | 'stripe' | 'custom';
+export type PaymentGatewayMode = 'test' | 'live';
 export type CourseLevel = 'Beginner' | 'Intermediate' | 'Advanced' | 'All Levels';
+
+export interface PaymentConfig {
+  manualEnabled: boolean;
+  upiId: string;
+  payeeName: string;
+  requireScreenshot: boolean;
+  manualInstructions: string;
+  autoEnabled: boolean;
+  gatewayProvider: PaymentGatewayProvider;
+  gatewayMode: PaymentGatewayMode;
+  publicKeyId: string;
+  autoInstructions: string;
+  supportEmail: string;
+  supportWhatsapp: string;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export interface PaymentGatewayStatus {
+  configured: boolean;
+  provider: PaymentGatewayProvider;
+  mode: PaymentGatewayMode;
+  webhookConfigured: boolean;
+  publicKeyId: string;
+  firestoreAdminConfigured: boolean;
+  message?: string;
+}
+
+export interface OrderPaymentMeta {
+  paymentMode?: PaymentMode;
+  utrNumber?: string;
+  screenshotUrl?: string;
+  screenshotPath?: string;
+  gatewayProvider?: PaymentGatewayProvider;
+  gatewayOrderId?: string;
+  gatewayPaymentId?: string;
+}
 
 export interface CourseLesson {
   id: string;
@@ -90,9 +130,19 @@ export interface Order {
   amountUsd: number;
   currency: Currency;
   paymentMethod: PaymentMethod;
+  paymentMode?: PaymentMode;
   transactionRef: string;
+  utrNumber?: string;
+  screenshotUrl?: string;
+  screenshotPath?: string;
+  gatewayProvider?: PaymentGatewayProvider;
+  gatewayOrderId?: string;
+  gatewayPaymentId?: string;
   paymentNote?: string;
   status: OrderStatus;
+  rejectionReason?: string;
+  verifiedBy?: string;
+  verifiedAt?: string;
   affiliateId?: string;
   referralCode?: string;
   referralClickId?: string;
@@ -285,15 +335,6 @@ export interface Instructor {
   specialty: string;
   initials: string;
   coursesCount: number;
-}
-
-export interface Performer {
-  id: string;
-  name: string;
-  city: string;
-  track: string;
-  milestone: string;
-  initials: string;
 }
 
 export interface Testimonial {

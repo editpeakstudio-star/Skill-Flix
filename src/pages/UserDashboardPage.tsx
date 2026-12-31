@@ -4,6 +4,7 @@ import {
   Award,
   BookOpen,
   Copy,
+  ExternalLink,
   Flame,
   GraduationCap,
   LogOut,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { formatMoney } from '../lib/dataService';
+import { isSafeUrl } from '../lib/firebase';
 import { flattenCourseEpisodes } from '../lib/videoUtils';
 import { CourseArtwork } from '../components/CourseArtwork';
 
@@ -43,6 +45,7 @@ export const UserDashboardPage: React.FC = () => {
     courses,
     orders,
     currency,
+    paymentConfig,
     updateOwnProfile,
     logout,
     notify,
@@ -404,59 +407,122 @@ export const UserDashboardPage: React.FC = () => {
 
         {/* ---- TAB: ORDER HISTORY ---- */}
         {tab === 'orders' && (
-          <div className="mt-6 overflow-hidden rounded-3xl border border-white/[0.08] bg-[#0C1220]/90 shadow-[0_14px_40px_rgba(0,0,0,0.4)]">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-white/[0.08] bg-white/[0.03] text-xs text-slate-400">
-                  <tr>
-                    <th className="px-6 py-3.5 font-semibold">Order</th>
-                    <th className="px-6 py-3.5 font-semibold">Package</th>
-                    <th className="px-6 py-3.5 font-semibold">Method</th>
-                    <th className="px-6 py-3.5 font-semibold">Date</th>
-                    <th className="px-6 py-3.5 font-semibold">Status</th>
-                    <th className="px-6 py-3.5 text-right font-semibold">Amount</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/[0.06]">
-                  {myOrders.length === 0 ? (
+          <div className="mt-6 space-y-4">
+            <div className="overflow-hidden rounded-3xl border border-white/[0.08] bg-[#0C1220]/90 shadow-[0_14px_40px_rgba(0,0,0,0.4)]">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-white/[0.08] bg-white/[0.03] text-xs text-slate-400">
                     <tr>
-                      <td colSpan={6} className="px-6 py-10 text-center text-xs text-slate-400">
-                        No orders recorded yet.
-                      </td>
+                      <th className="px-6 py-3.5 font-semibold">Order</th>
+                      <th className="px-6 py-3.5 font-semibold">Package</th>
+                      <th className="px-6 py-3.5 font-semibold">Method & Reference</th>
+                      <th className="px-6 py-3.5 font-semibold">Date</th>
+                      <th className="px-6 py-3.5 font-semibold">Status</th>
+                      <th className="px-6 py-3.5 text-right font-semibold">Amount</th>
                     </tr>
-                  ) : (
-                    myOrders.map((ord) => (
-                      <tr key={ord.id} className="hover:bg-white/[0.03]">
-                        <td className="px-6 py-4 font-mono text-xs text-slate-300 tabular-nums">
-                          {ord.orderNumber}
-                        </td>
-                        <td className="px-6 py-4 font-semibold text-white">{ord.courseTitle}</td>
-                        <td className="px-6 py-4 text-slate-300">{ord.paymentMethod}</td>
-                        <td className="px-6 py-4 text-slate-400 tabular-nums">
-                          {new Date(ord.createdAt).toLocaleDateString()}
-                        </td>
-                        <td className="px-6 py-4">
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold capitalize ${
-                              ord.status === 'paid'
-                                ? 'bg-emerald-500/20 text-emerald-300'
-                                : ord.status === 'pending'
-                                  ? 'bg-amber-500/20 text-amber-200'
-                                  : 'bg-rose-500/20 text-rose-200'
-                            }`}
-                          >
-                            {ord.status}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-right font-mono font-semibold text-white tabular-nums">
-                          {formatMoney(ord.amountInr, ord.amountUsd, currency)}
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.06]">
+                    {myOrders.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-6 py-10 text-center text-xs text-slate-400">
+                          No orders recorded yet.
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    ) : (
+                      myOrders.map((ord) => {
+                        const modeLabel = ord.paymentMode === 'automatic' ? 'Online Gateway' : 'Manual UPI';
+                        const refText = ord.utrNumber || ord.gatewayPaymentId || ord.transactionRef;
+                        const safeShot =
+                          ord.screenshotUrl && isSafeUrl(ord.screenshotUrl) ? ord.screenshotUrl : '';
+                        return (
+                          <tr key={ord.id} className="align-top hover:bg-white/[0.03]">
+                            <td className="px-6 py-4 font-mono text-xs text-slate-300 tabular-nums">
+                              {ord.orderNumber}
+                            </td>
+                            <td className="px-6 py-4">
+                              <p className="font-semibold text-white">{ord.courseTitle}</p>
+                              {ord.status === 'pending' && (
+                                <p className="mt-1 text-[11px] text-amber-200/85">
+                                  Awaiting payment verification. Course unlocks once confirmed.
+                                </p>
+                              )}
+                              {ord.status === 'rejected' && (
+                                <p className="mt-1 text-[11px] text-rose-300">
+                                  {ord.rejectionReason
+                                    ? `Rejected: ${ord.rejectionReason}`
+                                    : 'Payment submission was rejected. Please re-check your details or contact support.'}
+                                </p>
+                              )}
+                            </td>
+                            <td className="px-6 py-4 text-xs text-slate-300">
+                              <p className="font-medium text-slate-100">
+                                {modeLabel} · {ord.paymentMethod}
+                              </p>
+                              {refText && refText !== 'PENDING-VERIFICATION' && (
+                                <p className="mt-0.5 break-all font-mono text-[11px] text-slate-400">
+                                  Ref: {refText}
+                                </p>
+                              )}
+                              {safeShot && (
+                                <a
+                                  href={safeShot}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-300 hover:underline"
+                                >
+                                  View Receipt <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                </a>
+                              )}
+                            </td>
+                            <td className="px-6 py-4 text-xs text-slate-400 tabular-nums">
+                              {new Date(ord.createdAt).toLocaleDateString()}
+                            </td>
+                            <td className="px-6 py-4">
+                              <span
+                                className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold capitalize ${
+                                  ord.status === 'paid'
+                                    ? 'bg-emerald-500/20 text-emerald-300'
+                                    : ord.status === 'pending'
+                                      ? 'bg-amber-500/20 text-amber-200'
+                                      : 'bg-rose-500/20 text-rose-200'
+                                }`}
+                              >
+                                {ord.status === 'pending'
+                                  ? 'Pending Verification'
+                                  : ord.status === 'paid'
+                                    ? 'Paid & Active'
+                                    : ord.status}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4 text-right font-mono font-semibold text-white tabular-nums">
+                              {formatMoney(ord.amountInr, ord.amountUsd, currency)}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
+
+            {(paymentConfig.supportEmail || paymentConfig.supportWhatsapp) && (
+              <div className="rounded-2xl border border-white/[0.08] bg-[#0C1220]/70 px-5 py-3.5 text-xs text-slate-400">
+                Questions about a pending or rejected payment? Contact{' '}
+                {paymentConfig.supportEmail && (
+                  <a
+                    href={`mailto:${paymentConfig.supportEmail}`}
+                    className="font-semibold text-cyan-300 hover:underline"
+                  >
+                    {paymentConfig.supportEmail}
+                  </a>
+                )}
+                {paymentConfig.supportEmail && paymentConfig.supportWhatsapp ? ' · ' : ''}
+                {paymentConfig.supportWhatsapp && (
+                  <span className="font-medium text-slate-200">{paymentConfig.supportWhatsapp}</span>
+                )}
+              </div>
+            )}
           </div>
         )}
 

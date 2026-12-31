@@ -20,6 +20,8 @@ import {
   adminUpdateAffiliateStatus,
   adminUpdateCommissionStatus,
 } from '../../lib/affiliateService';
+import { downloadCsv } from '../../lib/csvUtils';
+import { formatInr } from '../../hooks/useAffiliateData';
 import type {
   Affiliate,
   AffiliateOrder,
@@ -34,28 +36,6 @@ import type {
 } from '../../types';
 
 type SubTab = 'partners' | 'courses' | 'commissions' | 'history' | 'payouts' | 'settings';
-
-function formatInr(val: number): string {
-  return `₹${Math.round(val).toLocaleString('en-IN')}`;
-}
-
-function downloadCsv(filename: string, rows: Record<string, string | number>[]) {
-  if (!rows.length) return;
-  const headers = Object.keys(rows[0]);
-  const csv = [
-    headers.join(','),
-    ...rows.map((row) =>
-      headers.map((h) => `"${String(row[h] ?? '').replace(/"/g, '""')}"`).join(',')
-    ),
-  ].join('\n');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
 
 export const AdminAffiliateManager: React.FC = () => {
   const { courses, settings, updateSettings, notify, isFirebaseLive } = useApp();

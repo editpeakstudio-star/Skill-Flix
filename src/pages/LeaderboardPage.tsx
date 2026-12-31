@@ -3,13 +3,10 @@ import { Link } from 'react-router-dom';
 import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { ArrowRight, BarChart3, Crown, RefreshCw, Trophy } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { formatInr } from '../hooks/useAffiliateData';
 import { adminSyncAllLeaderboardEntries } from '../lib/affiliateService';
 import { db, isFirebaseConfigured } from '../lib/firebase';
 import type { LeaderboardEntry } from '../types';
-
-function formatInr(amount: number): string {
-  return `₹${Math.round(amount).toLocaleString('en-IN')}`;
-}
 
 function getInitials(name: string): string {
   return (

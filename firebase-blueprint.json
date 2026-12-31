@@ -87,9 +87,19 @@
         "amountUsd": { "type": "number" },
         "currency": { "type": "string", "enum": ["INR", "USD"] },
         "paymentMethod": { "type": "string", "enum": ["UPI", "Card", "NetBanking", "Wallet"] },
+        "paymentMode": { "type": "string", "enum": ["manual", "automatic"] },
         "transactionRef": { "type": "string", "maxLength": 120 },
+        "utrNumber": { "type": "string", "maxLength": 40 },
+        "screenshotUrl": { "type": "string", "maxLength": 1000 },
+        "screenshotPath": { "type": "string", "maxLength": 400 },
+        "gatewayProvider": { "type": "string", "enum": ["razorpay", "cashfree", "stripe", "custom"] },
+        "gatewayOrderId": { "type": "string", "maxLength": 120 },
+        "gatewayPaymentId": { "type": "string", "maxLength": 120 },
         "paymentNote": { "type": "string", "maxLength": 240 },
-        "status": { "type": "string", "enum": ["paid", "pending", "refunded", "failed"] },
+        "status": { "type": "string", "enum": ["paid", "pending", "refunded", "failed", "rejected"] },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "verifiedBy": { "type": "string", "maxLength": 160 },
+        "verifiedAt": { "type": "string", "format": "date-time" },
         "affiliateId": { "type": "string", "maxLength": 128 },
         "referralCode": { "type": "string", "maxLength": 20 },
         "referralClickId": { "type": "string", "maxLength": 128 },
@@ -97,6 +107,41 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "orderNumber", "userId", "courseId", "amountInr", "status"]
+    },
+    "PaymentReference": {
+      "title": "PaymentReference",
+      "description": "Unique normalized UTR/transaction ID lock preventing duplicate manual payment submissions.",
+      "type": "object",
+      "properties": {
+        "ref": { "type": "string", "minLength": 6, "maxLength": 40, "pattern": "^[A-Z0-9]+$" },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 40 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ref", "orderId", "userId", "createdAt"]
+    },
+    "PaymentConfig": {
+      "title": "PaymentConfig",
+      "description": "Centralized public (non-secret) payment settings stored at settings/paymentConfig and editable only by verified Google admins.",
+      "type": "object",
+      "properties": {
+        "manualEnabled": { "type": "boolean" },
+        "upiId": { "type": "string", "maxLength": 120 },
+        "payeeName": { "type": "string", "maxLength": 100 },
+        "requireScreenshot": { "type": "boolean" },
+        "manualInstructions": { "type": "string", "maxLength": 1000 },
+        "autoEnabled": { "type": "boolean" },
+        "gatewayProvider": { "type": "string", "enum": ["razorpay", "cashfree", "stripe", "custom"] },
+        "gatewayMode": { "type": "string", "enum": ["test", "live"] },
+        "publicKeyId": { "type": "string", "maxLength": 140 },
+        "autoInstructions": { "type": "string", "maxLength": 1000 },
+        "supportEmail": { "type": "string", "maxLength": 160 },
+        "supportWhatsapp": { "type": "string", "maxLength": 32 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 160 }
+      },
+      "required": ["manualEnabled", "upiId", "autoEnabled", "gatewayProvider", "gatewayMode"]
     },
     "ContactMessage": {
       "title": "ContactMessage",
@@ -226,7 +271,7 @@
         "orderAmountInr": { "type": "number" },
         "orderAmountUsd": { "type": "number" },
         "currency": { "type": "string", "enum": ["INR", "USD"] },
-        "paymentStatus": { "type": "string", "enum": ["paid", "pending", "refunded", "failed"] },
+        "paymentStatus": { "type": "string", "enum": ["paid", "pending", "refunded", "failed", "rejected"] },
         "commissionRate": { "type": "number" },
         "commissionAmountInr": { "type": "number" },
         "purchasedAt": { "type": "string", "format": "date-time" },
@@ -319,9 +364,13 @@
       "schema": { "$ref": "#/entities/ContactMessage" },
       "description": "Contact inquiries creatable by visitors and readable/resolvable by verified Google admins."
     },
+    "/paymentReferences/{refId}": {
+      "schema": { "$ref": "#/entities/PaymentReference" },
+      "description": "Atomic duplicate-UTR lock created alongside manual pending orders; readable/deletable only by verified Google admins."
+    },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/PlatformSettings" },
-      "description": "Storefront settings, affiliate defaults, and website content (document id: 'global')."
+      "description": "Storefront settings (doc: 'global') and centralized non-secret payment configuration (doc: 'paymentConfig')."
     },
     "/affiliates/{affiliateId}": {
       "schema": { "$ref": "#/entities/Affiliate" },
