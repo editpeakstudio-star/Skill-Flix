@@ -1811,6 +1811,24 @@ export const AdminDashboardPage: React.FC = () => {
                                   </td>
                                   <td className="px-4 py-3 text-right">
                                     <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                      {hasShot && ord.screenshotUrl && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setReviewOrder(ord);
+                                            setRejectReasonDraft(ord.rejectionReason || '');
+                                          }}
+                                          title="Preview uploaded payment screenshot"
+                                          className="overflow-hidden rounded-md border border-slate-200 transition-transform hover:scale-105 dark:border-white/15"
+                                        >
+                                          <img
+                                            src={ord.screenshotUrl}
+                                            alt={`Receipt ${ord.orderNumber}`}
+                                            referrerPolicy="no-referrer"
+                                            className="h-8 w-8 object-cover"
+                                          />
+                                        </button>
+                                      )}
                                       <button
                                         type="button"
                                         onClick={() => {
@@ -2008,6 +2026,7 @@ export const AdminDashboardPage: React.FC = () => {
                   <img
                     src={reviewOrder.screenshotUrl}
                     alt={`Payment receipt for ${reviewOrder.orderNumber}`}
+                    referrerPolicy="no-referrer"
                     className="max-h-72 w-full rounded-lg bg-slate-900 object-contain"
                   />
                   <a

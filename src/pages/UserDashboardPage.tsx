@@ -488,10 +488,12 @@ export const UserDashboardPage: React.FC = () => {
                                 }`}
                               >
                                 {ord.status === 'pending'
-                                  ? 'Pending Verification'
+                                  ? 'Pending'
                                   : ord.status === 'paid'
-                                    ? 'Paid & Active'
-                                    : ord.status}
+                                    ? 'Approved'
+                                    : ord.status === 'rejected'
+                                      ? 'Rejected'
+                                      : ord.status}
                               </span>
                             </td>
                             <td className="px-6 py-4 text-right font-mono font-semibold text-white tabular-nums">

@@ -33,6 +33,8 @@ export interface PaymentGatewayStatus {
   webhookConfigured: boolean;
   publicKeyId: string;
   firestoreAdminConfigured: boolean;
+  screenshotProvider?: 'cloudinary';
+  screenshotUploadConfigured?: boolean;
   message?: string;
 }
 

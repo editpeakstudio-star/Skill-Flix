@@ -1,5 +1,4 @@
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import {
   auth,
   db,
@@ -7,7 +6,6 @@ import {
   isFirebaseConfigured,
   isVerifiedGoogleAdminSession,
   OperationType,
-  storage,
 } from './firebase';
 import type {
   Currency,
@@ -133,34 +131,91 @@ export async function savePaymentConfigRemote(config: PaymentConfig): Promise<Pa
   }
 }
 
+const ALLOWED_SCREENSHOT_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png']);
+const ALLOWED_SCREENSHOT_EXT = /\.(jpe?g|png)$/i;
+
 export async function uploadPaymentScreenshot(
   file: File,
-  userId: string,
-  orderId: string
+  _userId: string,
+  orderId: string,
+  onProgress?: (percent: number) => void
 ): Promise<{ url: string; path: string }> {
-  const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
-  if (!allowedTypes.includes(file.type)) {
-    throw new Error('Please upload a PNG, JPG, or WebP screenshot image.');
+  const mimeLower = (file.type || '').toLowerCase();
+  const hasValidType = ALLOWED_SCREENSHOT_TYPES.has(mimeLower) || ALLOWED_SCREENSHOT_EXT.test(file.name);
+  if (!hasValidType) {
+    throw new Error('Please upload a valid JPG, JPEG, or PNG screenshot image.');
+  }
+  if (file.size === 0) {
+    throw new Error('The selected image file is empty. Please choose another screenshot.');
   }
   if (file.size > 5 * 1024 * 1024) {
     throw new Error('Payment screenshot must be smaller than 5 MB.');
   }
-  if (!isFirebaseConfigured || !storage) {
-    throw new Error('Firebase Storage is not configured. Please try again later.');
+
+  const currentUser = auth?.currentUser;
+  if (!currentUser) {
+    throw new Error('Please sign in again before uploading your payment screenshot.');
   }
 
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80) || 'receipt.png';
-  const path = `paymentScreenshots/${userId}/${orderId}/${Date.now()}_${safeName}`;
-  const storageRef = ref(storage, path);
-  await uploadBytes(storageRef, file, {
-    contentType: file.type,
-    customMetadata: {
-      orderId,
-      userId,
-    },
+  let idToken = '';
+  try {
+    idToken = await currentUser.getIdToken();
+  } catch {
+    throw new Error('Could not verify your login session. Please sign in again and retry.');
+  }
+
+  const uploadContentType =
+    mimeLower === 'image/png' || file.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/payments/upload-screenshot');
+    xhr.setRequestHeader('Authorization', `Bearer ${idToken}`);
+    xhr.setRequestHeader('X-Order-Id', orderId);
+    xhr.setRequestHeader('Content-Type', uploadContentType);
+    xhr.timeout = 45000;
+
+    if (onProgress) {
+      onProgress(5);
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) {
+        const pct = Math.min(96, Math.max(5, Math.round((event.loaded / event.total) * 95)));
+        onProgress(pct);
+      }
+    };
+
+    xhr.onload = () => {
+      let data: { url?: string; path?: string; error?: string } = {};
+      try {
+        data = JSON.parse(xhr.responseText || '{}') as { url?: string; path?: string; error?: string };
+      } catch {
+        data = {};
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && data.url && data.path) {
+        if (onProgress) onProgress(100);
+        resolve({ url: data.url, path: data.path });
+        return;
+      }
+      reject(
+        new Error(
+          data.error ||
+            'Screenshot upload failed. Please check your image and try again.'
+        )
+      );
+    };
+
+    xhr.onerror = () => {
+      reject(new Error('Network error while uploading screenshot. Please check your internet connection and retry.'));
+    };
+
+    xhr.ontimeout = () => {
+      reject(new Error('Screenshot upload timed out. Please try again with a smaller image or stronger connection.'));
+    };
+
+    xhr.send(file);
   });
-  const url = await getDownloadURL(storageRef);
-  return { url, path };
 }
 
 export async function fetchGatewayStatus(): Promise<PaymentGatewayStatus> {

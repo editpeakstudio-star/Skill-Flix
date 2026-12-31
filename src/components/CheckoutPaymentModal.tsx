@@ -88,6 +88,8 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
   const [upiLaunched, setUpiLaunched] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
+  const [submitStage, setSubmitStage] = useState<'idle' | 'uploading' | 'saving'>('idle');
   const [statusLoading, setStatusLoading] = useState(false);
   const [gatewayStatus, setGatewayStatus] = useState<PaymentGatewayStatus | null>(null);
 
@@ -98,6 +100,8 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
     if (!open) return;
     setErrorMsg('');
     setUpiLaunched(false);
+    setUploadProgress(0);
+    setSubmitStage('idle');
     setMode(
       paymentConfig.manualEnabled
         ? 'manual'
@@ -161,18 +165,27 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
     setErrorMsg('');
     const file = e.target.files?.[0];
     if (!file) return;
-    const allowed = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
-    if (!allowed.includes(file.type)) {
-      setErrorMsg('Please select a valid PNG, JPG, or WebP screenshot image.');
+    const allowed = ['image/png', 'image/jpeg', 'image/jpg'];
+    const validExt = /\.(jpe?g|png)$/i.test(file.name);
+    if (!allowed.includes((file.type || '').toLowerCase()) && !validExt) {
+      setErrorMsg('Please select a valid JPG, JPEG, or PNG screenshot image.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+    if (file.size === 0) {
+      setErrorMsg('The selected image file is empty. Please choose another screenshot.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
       setErrorMsg('Screenshot file must be smaller than 5 MB.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
     if (screenshotPreview) URL.revokeObjectURL(screenshotPreview);
     setScreenshotFile(file);
     setScreenshotPreview(URL.createObjectURL(file));
+    setUploadProgress(0);
   };
 
   const clearScreenshot = () => {
@@ -199,17 +212,25 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
     }
 
     setSubmitting(true);
+    setUploadProgress(0);
+    setSubmitStage(screenshotFile ? 'uploading' : 'saving');
     try {
       const orderId = uid('ord');
       let screenshotUrl = '';
       let screenshotPath = '';
 
       if (screenshotFile) {
-        const uploaded = await uploadPaymentScreenshot(screenshotFile, currentUser.uid, orderId);
+        const uploaded = await uploadPaymentScreenshot(
+          screenshotFile,
+          currentUser.uid,
+          orderId,
+          (pct) => setUploadProgress(pct)
+        );
         screenshotUrl = uploaded.url;
         screenshotPath = uploaded.path;
       }
 
+      setSubmitStage('saving');
       await createOrder(
         course,
         'UPI',
@@ -226,11 +247,15 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
 
       setUtrInput('');
       setNote('');
+      setUploadProgress(0);
+      setSubmitStage('idle');
       clearScreenshot();
       onClose();
       onSuccess();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to submit payment order.');
+      setSubmitStage('idle');
+      setUploadProgress(0);
     } finally {
       setSubmitting(false);
     }
@@ -519,7 +544,7 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/png,image/jpeg,image/webp"
+                    accept="image/jpeg,image/png,.jpg,.jpeg,.png"
                     onChange={handleFileChange}
                     className="sr-only"
                     id="payment-screenshot-file"
@@ -531,33 +556,52 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
                     >
                       <ImagePlus className="h-6 w-6 text-cyan-300" aria-hidden="true" />
                       <span className="mt-2 text-xs font-semibold text-slate-200">
-                        Upload PNG, JPG, or WebP receipt
+                        Upload JPG, JPEG, or PNG receipt
                       </span>
-                      <span className="mt-0.5 text-[11px] text-slate-400">Max size 5 MB · Private to you & admin</span>
+                      <span className="mt-0.5 text-[11px] text-slate-400">
+                        Max size 5 MB · Secure Cloudinary upload
+                      </span>
                     </label>
                   ) : (
-                    <div className="mt-1.5 flex items-center gap-3 rounded-2xl border border-cyan-400/25 bg-[#070B14] p-2.5">
-                      <img
-                        src={screenshotPreview}
-                        alt="Uploaded payment screenshot preview"
-                        className="h-16 w-16 shrink-0 rounded-xl object-cover"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-white">
-                          {screenshotFile?.name}
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-emerald-300">
-                          Ready to upload with order
-                        </p>
+                    <div className="mt-1.5 space-y-2 rounded-2xl border border-cyan-400/25 bg-[#070B14] p-2.5">
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={screenshotPreview}
+                          alt="Uploaded payment screenshot preview"
+                          className="h-16 w-16 shrink-0 rounded-xl object-cover"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-semibold text-white">
+                            {screenshotFile?.name}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-emerald-300">
+                            {submitStage === 'uploading'
+                              ? `Uploading screenshot... ${uploadProgress}%`
+                              : submitStage === 'saving'
+                                ? 'Uploaded · Saving payment details...'
+                                : 'Ready to upload with order'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={clearScreenshot}
+                          aria-label="Remove screenshot"
+                          className="rounded-xl p-2 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300 disabled:opacity-40"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={clearScreenshot}
-                        aria-label="Remove screenshot"
-                        className="rounded-xl p-2 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {submitting && screenshotFile && (
+                        <div className="space-y-1">
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-blue-500 transition-all duration-200"
+                              style={{ width: `${submitStage === 'saving' ? 100 : uploadProgress}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -605,7 +649,9 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
                   {submitting ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                      Submitting for Verification...
+                      {submitStage === 'uploading'
+                        ? `Uploading Screenshot... ${uploadProgress}%`
+                        : 'Saving Payment Details...'}
                     </>
                   ) : (
                     `Submit Payment for Verification · ${displayPrice}`
