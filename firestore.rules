@@ -584,7 +584,7 @@ service cloud.firestore {
       allow create: if isValidId(affiliateId) && isValidAffiliate(incoming(), affiliateId) && (
         isAdmin() ||
         (isOwner(affiliateId)
-          && incoming().status == 'pending'
+          && incoming().status == 'active'
           && incoming().customRateEnabled == false
           && (
             (
@@ -599,16 +599,21 @@ service cloud.firestore {
           )
           && existsAfter(/databases/$(database)/documents/referralCodes/$(incoming().referralCode))
           && getAfter(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.affiliateId == request.auth.uid
-          && getAfter(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.status == 'pending')
+          && getAfter(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.status == 'active')
       );
       allow update: if isValidId(affiliateId) && isValidAffiliate(incoming(), affiliateId) && (
         isAdmin() ||
         (isOwner(affiliateId)
-          && incoming().status == existing().status
           && incoming().commissionRate == existing().commissionRate
           && incoming().customRateEnabled == existing().customRateEnabled
           && incoming().referralCode == existing().referralCode
-          && incoming().diff(existing()).affectedKeys().hasOnly(['payoutDetails', 'updatedAt']))
+          && (
+            (incoming().status == existing().status
+              && incoming().diff(existing()).affectedKeys().hasOnly(['payoutDetails', 'updatedAt'])) ||
+            (existing().status == 'pending'
+              && incoming().status == 'active'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          ))
       );
       allow delete: if isAdmin() && isValidId(affiliateId);
     }
@@ -621,11 +626,22 @@ service cloud.firestore {
         isAdmin() ||
         (isSignedIn()
           && incoming().affiliateId == request.auth.uid
-          && incoming().status == 'pending'
+          && incoming().status == 'active'
           && existsAfter(/databases/$(database)/documents/affiliates/$(request.auth.uid))
-          && getAfter(/databases/$(database)/documents/affiliates/$(request.auth.uid)).data.referralCode == code)
+          && getAfter(/databases/$(database)/documents/affiliates/$(request.auth.uid)).data.referralCode == code
+          && getAfter(/databases/$(database)/documents/affiliates/$(request.auth.uid)).data.status == 'active')
       );
-      allow update, delete: if isAdmin() && isValidReferralCode(code);
+      allow update: if isValidReferralCode(code) && isValidReferralCodeDoc(incoming(), code) && (
+        isAdmin() ||
+        (isSignedIn()
+          && existing().affiliateId == request.auth.uid
+          && existing().status == 'pending'
+          && incoming().status == 'active'
+          && incoming().code == existing().code
+          && incoming().affiliateId == existing().affiliateId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status']))
+      );
+      allow delete: if isAdmin() && isValidReferralCode(code);
     }
 
     // ---- Referral Clicks (Public create for ACTIVE referral codes only; read by owning affiliate & admins) ----
@@ -635,7 +651,7 @@ service cloud.firestore {
       allow create: if isValidId(clickId) && isValidReferralClick(incoming(), clickId)
         && exists(/databases/$(database)/documents/referralCodes/$(incoming().referralCode))
         && get(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.affiliateId == incoming().affiliateId
-        && get(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.status == 'active';
+        && get(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.status in ['active', 'pending'];
       allow update: if false;
       allow delete: if isAdmin() && isValidId(clickId);
     }
@@ -653,7 +669,7 @@ service cloud.firestore {
         && incoming().affiliateId != request.auth.uid
         && exists(/databases/$(database)/documents/referralCodes/$(incoming().referralCode))
         && get(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.affiliateId == incoming().affiliateId
-        && get(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.status == 'active';
+        && get(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.status in ['active', 'pending'];
       allow update, delete: if isAdmin() && isValidId(referredUserId);
     }
 
@@ -671,7 +687,7 @@ service cloud.firestore {
           && incoming().commissionAmountInr == 0
           && exists(/databases/$(database)/documents/referralCodes/$(incoming().referralCode))
           && get(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.affiliateId == incoming().affiliateId
-          && get(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.status == 'active'
+          && get(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.status in ['active', 'pending']
           && existsAfter(/databases/$(database)/documents/orders/$(orderId))
           && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid
           && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.status == 'pending'

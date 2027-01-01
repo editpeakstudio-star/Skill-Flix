@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -54,6 +54,7 @@ import {
 } from '../../lib/adminActivity';
 import { downloadCsv } from '../../lib/csvUtils';
 import { isSafeUrl } from '../../lib/firebase';
+import { lazyWithRetry } from '../../lib/lazyWithRetry';
 import { subscribeAdminConversations } from '../../lib/supportService';
 import type {
   AdminTab,
@@ -67,13 +68,36 @@ import type {
   UserProfile,
 } from '../../types';
 import { Logo } from '../../components/Logo';
-import { AdminCourseModal } from './AdminCourseModal';
-import { AdminEpisodeManager } from './AdminEpisodeManager';
-import { AdminAffiliateManager } from './AdminAffiliateManager';
-import { AdminWebsiteContent } from './AdminWebsiteContent';
-import { AdminPaymentSettings } from './AdminPaymentSettings';
-import { AdminUsersManager } from './AdminUsersManager';
-import { AdminSupportMessages } from './AdminSupportMessages';
+
+const AdminCourseModal = lazyWithRetry(() =>
+  import('./AdminCourseModal').then((m) => ({ default: m.AdminCourseModal }))
+);
+const AdminEpisodeManager = lazyWithRetry(() =>
+  import('./AdminEpisodeManager').then((m) => ({ default: m.AdminEpisodeManager }))
+);
+const AdminAffiliateManager = lazyWithRetry(() =>
+  import('./AdminAffiliateManager').then((m) => ({ default: m.AdminAffiliateManager }))
+);
+const AdminWebsiteContent = lazyWithRetry(() =>
+  import('./AdminWebsiteContent').then((m) => ({ default: m.AdminWebsiteContent }))
+);
+const AdminPaymentSettings = lazyWithRetry(() =>
+  import('./AdminPaymentSettings').then((m) => ({ default: m.AdminPaymentSettings }))
+);
+const AdminUsersManager = lazyWithRetry(() =>
+  import('./AdminUsersManager').then((m) => ({ default: m.AdminUsersManager }))
+);
+const AdminSupportMessages = lazyWithRetry(() =>
+  import('./AdminSupportMessages').then((m) => ({ default: m.AdminSupportMessages }))
+);
+
+function AdminTabFallback() {
+  return (
+    <div className="flex min-h-[240px] items-center justify-center rounded-2xl border border-slate-200 bg-white/60 dark:border-white/10 dark:bg-[#0D1322]/60">
+      <div className="h-7 w-7 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
+    </div>
+  );
+}
 
 const NAV_ITEMS: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
@@ -326,7 +350,7 @@ export const AdminDashboardPage: React.FC = () => {
   const activeAffiliatesCount = useMemo(
     () =>
       affiliatesList.length > 0
-        ? affiliatesList.filter((a) => a.status === 'active').length
+        ? affiliatesList.filter((a) => a.status === 'active' || a.status === 'pending').length
         : users.filter((u) => Boolean(u.referralCode)).length,
     [affiliatesList, users]
   );
@@ -1399,10 +1423,12 @@ export const AdminDashboardPage: React.FC = () => {
               </div>
 
               {coursesSubTab === 'episodes' ? (
-                <AdminEpisodeManager
-                  selectedCourseId={episodeCourseId}
-                  onSelectCourseId={setEpisodeCourseId}
-                />
+                <Suspense fallback={<AdminTabFallback />}>
+                  <AdminEpisodeManager
+                    selectedCourseId={episodeCourseId}
+                    onSelectCourseId={setEpisodeCourseId}
+                  />
+                </Suspense>
               ) : coursesSubTab === 'categories' ? (
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
                   <form
@@ -1673,16 +1699,22 @@ export const AdminDashboardPage: React.FC = () => {
 
           {/* ---- 4. USERS (PREMIUM CARD-BASED MANAGEMENT) ---- */}
           {activeTab === 'users' && (
-            <AdminUsersManager
-              affiliatesList={affiliatesList}
-              initialSearch={userSearch}
-              onOpenAccessModal={handleOpenAccessModal}
-              onActivity={(title, detail) => recordActivity('user', title, detail)}
-            />
+            <Suspense fallback={<AdminTabFallback />}>
+              <AdminUsersManager
+                affiliatesList={affiliatesList}
+                initialSearch={userSearch}
+                onOpenAccessModal={handleOpenAccessModal}
+                onActivity={(title, detail) => recordActivity('user', title, detail)}
+              />
+            </Suspense>
           )}
 
           {/* ---- 5. AFFILIATES ---- */}
-          {activeTab === 'affiliates' && <AdminAffiliateManager />}
+          {activeTab === 'affiliates' && (
+            <Suspense fallback={<AdminTabFallback />}>
+              <AdminAffiliateManager />
+            </Suspense>
+          )}
 
           {/* ---- 6. ORDERS & PAYMENTS (MERGED + CENTRALIZED SETTINGS) ---- */}
           {activeTab === 'orders' && (
@@ -1714,9 +1746,11 @@ export const AdminDashboardPage: React.FC = () => {
               </div>
 
               {ordersSubTab === 'settings' ? (
-                <AdminPaymentSettings
-                  onActivity={(title, detail) => recordActivity('order', title, detail)}
-                />
+                <Suspense fallback={<AdminTabFallback />}>
+                  <AdminPaymentSettings
+                    onActivity={(title, detail) => recordActivity('order', title, detail)}
+                  />
+                </Suspense>
               ) : (
                 <>
                   {/* Reconciliation Summary Cards */}
@@ -1978,15 +2012,17 @@ export const AdminDashboardPage: React.FC = () => {
 
           {/* ---- 6B. SUPPORT MESSAGES (Two-way Live Chat) ---- */}
           {activeTab === 'support' && (
-            <AdminSupportMessages
-              conversations={supportConversations}
-              loading={supportLoading}
-              adminName={currentUser?.displayName || 'SkillFlix Support'}
-              adminEmail={currentUser?.email || ''}
-              initialConversationId={selectedSupportConvId}
-              onNotify={notify}
-              cardSurface={cardSurface}
-            />
+            <Suspense fallback={<AdminTabFallback />}>
+              <AdminSupportMessages
+                conversations={supportConversations}
+                loading={supportLoading}
+                adminName={currentUser?.displayName || 'SkillFlix Support'}
+                adminEmail={currentUser?.email || ''}
+                initialConversationId={selectedSupportConvId}
+                onNotify={notify}
+                cardSurface={cardSurface}
+              />
+            </Suspense>
           )}
 
           {/* ---- 7. INQUIRIES ---- */}
@@ -2039,19 +2075,25 @@ export const AdminDashboardPage: React.FC = () => {
 
           {/* ---- 8. WEBSITE CONTENT ---- */}
           {activeTab === 'settings' && (
-            <AdminWebsiteContent
-              onActivity={(title, detail) => recordActivity('content', title, detail)}
-            />
+            <Suspense fallback={<AdminTabFallback />}>
+              <AdminWebsiteContent
+                onActivity={(title, detail) => recordActivity('content', title, detail)}
+              />
+            </Suspense>
           )}
         </main>
       </div>
 
       {/* Course Package Create/Edit Modal */}
-      <AdminCourseModal
-        open={courseModalOpen}
-        editingCourse={editingCourse}
-        onClose={() => setCourseModalOpen(false)}
-      />
+      {courseModalOpen && (
+        <Suspense fallback={null}>
+          <AdminCourseModal
+            open={courseModalOpen}
+            editingCourse={editingCourse}
+            onClose={() => setCourseModalOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Payment Review & Screenshot Verification Modal */}
       {reviewOrder && (
@@ -2293,3 +2335,5 @@ export const AdminDashboardPage: React.FC = () => {
     </div>
   );
 };
+
+export default AdminDashboardPage;

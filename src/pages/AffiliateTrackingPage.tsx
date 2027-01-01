@@ -23,6 +23,7 @@ import { CourseArtwork } from '../components/CourseArtwork';
 import { useApp } from '../context/AppContext';
 import { formatInr, useAffiliateData } from '../hooks/useAffiliateData';
 import { buildCourseReferralUrl } from '../lib/affiliateAttribution';
+import { copyToClipboard } from '../lib/clipboard';
 import type { Course, ReferralClick } from '../types';
 
 type TrackingTab = 'links' | 'clicks' | 'signups';
@@ -336,14 +337,14 @@ export const AffiliateTrackingPage: React.FC = () => {
 
   const handleCopyUrl = async (url: string, label: string, rowId: string) => {
     if (!url) return;
-    try {
-      await navigator.clipboard.writeText(url);
+    const ok = await copyToClipboard(url);
+    if (ok) {
       setCopiedId(rowId);
       notify('Link copied', `${label} referral URL copied.`, 'success');
       window.setTimeout(() => {
         setCopiedId((prev) => (prev === rowId ? '' : prev));
       }, 2000);
-    } catch {
+    } else {
       notify('Copy failed', 'Please copy the referral URL manually.', 'error');
     }
   };

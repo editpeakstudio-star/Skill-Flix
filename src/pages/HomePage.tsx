@@ -44,6 +44,8 @@ export const HomePage: React.FC = () => {
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [heroSrc, setHeroSrc] = useState<string>(ASSETS.heroCreator);
+  const [heroRetryStage, setHeroRetryStage] = useState<number>(0);
 
   const filteredCourses = useMemo(() => {
     if (selectedCategory === 'all') return publishedCourses;
@@ -82,20 +84,20 @@ export const HomePage: React.FC = () => {
       <section className="relative overflow-hidden bg-[#020817] text-white">
         {/* Deep navy radial base + electric-blue ambient glows */}
         <div
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_78%_56%_at_50%_30%,#0B3391_0%,#051646_42%,#020817_82%)]"
+          className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(ellipse_78%_56%_at_50%_30%,#0B3391_0%,#051646_42%,#020817_82%)]"
           aria-hidden="true"
         />
         <div
-          className="pointer-events-none absolute -right-24 -top-10 h-[360px] w-[360px] rotate-12 rounded-full bg-[#1D4ED8]/40 blur-[100px] sm:h-[460px] sm:w-[460px]"
+          className="pointer-events-none absolute -right-24 -top-10 z-0 h-[360px] w-[360px] rotate-12 rounded-full bg-[#1D4ED8]/40 blur-[100px] sm:h-[460px] sm:w-[460px]"
           aria-hidden="true"
         />
         <div
-          className="pointer-events-none absolute -left-24 bottom-16 h-[320px] w-[320px] rounded-full bg-[#0B3B9E]/40 blur-[95px] sm:h-[420px] sm:w-[420px]"
+          className="pointer-events-none absolute -left-24 bottom-16 z-0 h-[320px] w-[320px] rounded-full bg-[#0B3B9E]/40 blur-[95px] sm:h-[420px] sm:w-[420px]"
           aria-hidden="true"
         />
         {/* Sweeping dark navy wave contours matching reference depth */}
         <svg
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-[58%] w-full opacity-90"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-[58%] w-full opacity-90"
           viewBox="0 0 1440 520"
           preserveAspectRatio="none"
           aria-hidden="true"
@@ -124,15 +126,15 @@ export const HomePage: React.FC = () => {
 
         <div className="relative z-10 mx-auto flex max-w-4xl flex-col items-center px-5 pb-6 pt-12 text-center sm:px-8 sm:pb-8 sm:pt-16 lg:pb-10 lg:pt-20">
           {/* Central Glowing Circular Creator Visual + Floating Icons */}
-          <div className="relative flex w-full max-w-[380px] items-center justify-center sm:max-w-[460px] lg:max-w-[520px]">
+          <div className="relative isolate flex w-full max-w-[380px] items-center justify-center sm:max-w-[460px] lg:max-w-[520px]">
             {/* Outer soft cinematic blue radial glow extending behind icons */}
             <div
-              className="pointer-events-none absolute h-[310px] w-[310px] rounded-full bg-[radial-gradient(circle,rgba(37,99,235,0.34)_0%,rgba(29,78,216,0.16)_46%,transparent_72%)] blur-xl sm:h-[420px] sm:w-[420px] lg:h-[480px] lg:w-[480px]"
+              className="pointer-events-none absolute z-0 h-[310px] w-[310px] rounded-full bg-[radial-gradient(circle,rgba(37,99,235,0.34)_0%,rgba(29,78,216,0.16)_46%,transparent_72%)] blur-xl sm:h-[420px] sm:w-[420px] lg:h-[480px] lg:w-[480px]"
               aria-hidden="true"
             />
             {/* Secondary translucent midnight-blue ring halo hugging the circle */}
             <div
-              className="pointer-events-none absolute h-[254px] w-[254px] rounded-full bg-[radial-gradient(circle,rgba(29,78,216,0.22)_0%,rgba(6,24,78,0.48)_66%,transparent_74%)] min-[390px]:h-[270px] min-[390px]:w-[270px] sm:h-[338px] sm:w-[338px] lg:h-[388px] lg:w-[388px]"
+              className="pointer-events-none absolute z-0 h-[254px] w-[254px] rounded-full bg-[radial-gradient(circle,rgba(29,78,216,0.22)_0%,rgba(6,24,78,0.48)_66%,transparent_74%)] min-[390px]:h-[270px] min-[390px]:w-[270px] sm:h-[338px] sm:w-[338px] lg:h-[388px] lg:w-[388px]"
               aria-hidden="true"
             />
             {/* Outer decorative dotted circular orbital ring */}
@@ -147,20 +149,32 @@ export const HomePage: React.FC = () => {
             />
 
             {/* Main circular portrait ring — bottom clipped to circle while top remains uncropped */}
-            <div className="relative z-10 h-[222px] w-[222px] min-[390px]:h-[238px] min-[390px]:w-[238px] sm:h-[300px] sm:w-[300px] lg:h-[344px] lg:w-[344px]">
+            <div className="relative z-10 h-[222px] w-[222px] transform-gpu min-[390px]:h-[238px] min-[390px]:w-[238px] sm:h-[300px] sm:w-[300px] lg:h-[344px] lg:w-[344px]">
               {/* Layer 1: Large glowing electric-blue circular backdrop + bright white/light-blue border */}
               <div
-                className="absolute inset-0 rounded-full border-[3.5px] border-[#E0F2FE] bg-[radial-gradient(circle_at_50%_26%,#1052D4_0%,#061B54_58%,#02091E_100%)] shadow-[0_0_24px_rgba(56,189,248,0.75),0_0_68px_rgba(37,99,235,0.85),inset_0_0_32px_rgba(37,99,235,0.52)] sm:border-[4px]"
+                className="absolute inset-0 z-0 rounded-full border-[3.5px] border-[#E0F2FE] bg-[radial-gradient(circle_at_50%_26%,#1052D4_0%,#061B54_58%,#02091E_100%)] shadow-[0_0_24px_rgba(56,189,248,0.75),0_0_68px_rgba(37,99,235,0.85),inset_0_0_32px_rgba(37,99,235,0.52)] sm:border-[4px]"
                 aria-hidden="true"
               />
               {/* Layer 2: Uncropped full-head student portrait aligned flush to the inner bottom semicircle */}
-              <div className="pointer-events-none absolute -top-[18%] bottom-[4px] left-[4px] right-[4px] flex items-end justify-center overflow-hidden rounded-b-full">
+              <div className="pointer-events-none absolute -top-[18%] bottom-[4px] left-[4px] right-[4px] z-10 flex transform-gpu items-end justify-center overflow-hidden rounded-b-full">
                 <img
-                  src={ASSETS.heroCreator}
+                  src={heroSrc}
                   alt="Skill Flix young creator wearing Skill Flix hoodie and holding a laptop"
+                  width={500}
+                  height={560}
+                  loading="eager"
                   fetchPriority="high"
-                  decoding="async"
-                  className="h-auto w-full select-none object-contain object-bottom"
+                  decoding="sync"
+                  onError={() => {
+                    if (heroRetryStage === 0) {
+                      setHeroRetryStage(1);
+                      setHeroSrc(`${ASSETS.heroCreator}${ASSETS.heroCreator.includes('?') ? '&' : '?'}retry=1`);
+                    } else if (heroRetryStage === 1) {
+                      setHeroRetryStage(2);
+                      setHeroSrc(`${ASSETS.heroCreator}${ASSETS.heroCreator.includes('?') ? '&' : '?'}retry=2`);
+                    }
+                  }}
+                  className="block h-auto w-full select-none object-contain object-bottom opacity-100"
                 />
               </div>
             </div>
@@ -246,7 +260,7 @@ export const HomePage: React.FC = () => {
 
           {/* Short Supporting Description */}
           <p className="mt-6 max-w-md text-[15px] leading-[1.65] text-[#CBD5E1]/95 sm:mt-7 sm:max-w-xl sm:text-base lg:text-[17px]">
-            Expert-led digital skill courses, flexible self-paced learning, and a supportive creator community built to help you learn, practice, and grow.
+            Expert-led digital skill, flexible self-paced learning, and a supportive creator community built to help you learn, practice, and grow.
           </p>
         </div>
 

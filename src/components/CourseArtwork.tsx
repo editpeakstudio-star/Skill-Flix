@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { Course } from '../types';
 
 interface CourseArtworkProps {
@@ -8,6 +8,10 @@ interface CourseArtworkProps {
 
 export const CourseArtwork: React.FC<CourseArtworkProps> = ({ course, className = '' }) => {
   const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [course.thumbnailUrl]);
 
   if (course.thumbnailUrl && !imgError) {
     return (

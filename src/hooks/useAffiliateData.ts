@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { useApp } from '../context/AppContext';
 import { buildReferralUrl } from '../lib/affiliateAttribution';
+import { activatePendingAffiliate } from '../lib/affiliateService';
 import { db, isFirebaseConfigured } from '../lib/firebase';
 import type {
   Affiliate,
@@ -67,9 +68,16 @@ export function useAffiliateData() {
   const [payouts, setPayouts] = useState<Payout[]>([]);
 
   const uid = currentUser?.uid || '';
+  const autoActivatedIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (!uid || !isFirebaseConfigured || !db) {
+      setAffiliate(null);
+      setClicks([]);
+      setReferrals([]);
+      setAffiliateOrders([]);
+      setCommissions([]);
+      setPayouts([]);
       setLoadingAff(false);
       return;
     }
@@ -78,7 +86,16 @@ export function useAffiliateData() {
       doc(db, 'affiliates', uid),
       (snap) => {
         if (snap.exists()) {
-          setAffiliate(snap.data() as Affiliate);
+          const rawAff = { ...(snap.data() as Affiliate), id: snap.id };
+          if (rawAff.status === 'pending') {
+            setAffiliate({ ...rawAff, status: 'active' });
+            if (!autoActivatedIdsRef.current.has(rawAff.id)) {
+              autoActivatedIdsRef.current.add(rawAff.id);
+              void activatePendingAffiliate(rawAff);
+            }
+          } else {
+            setAffiliate(rawAff);
+          }
         } else {
           setAffiliate(null);
         }

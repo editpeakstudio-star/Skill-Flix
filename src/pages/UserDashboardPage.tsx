@@ -694,7 +694,7 @@ export const UserDashboardPage: React.FC = () => {
                 Track Earnings &amp; Manage Course Links
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                View your real-time earnings inside the Affiliate Dashboard, or create course-specific tracking links inside Affiliate Links.
+                View your real-time earnings inside the Affiliate Dashboard, or create course-specific tracking links inside Refer Link.
               </p>
               <div className="mt-5 flex flex-wrap items-center gap-3">
                 <Link
@@ -707,7 +707,7 @@ export const UserDashboardPage: React.FC = () => {
                   to="/affiliate/links"
                   className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.14] bg-white/[0.06] px-5 py-2.5 text-xs font-semibold text-white hover:bg-white/[0.12]"
                 >
-                  Affiliate Links
+                  Refer Link
                 </Link>
                 {currentUser.referralCode && (
                   <button

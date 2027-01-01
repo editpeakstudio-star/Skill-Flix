@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -15,6 +15,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { formatMoney } from '../lib/dataService';
 import { isAuthorizedAdminEmail } from '../lib/firebase';
+import { lazyWithRetry } from '../lib/lazyWithRetry';
 import {
   type FlattenedEpisode,
   flattenCourseEpisodes,
@@ -25,12 +26,12 @@ import { saveLastWatchedEpisode } from '../lib/watchProgress';
 import type { Course } from '../types';
 import { CourseArtwork } from '../components/CourseArtwork';
 
-const EpisodeVideoPlayerModal = lazy(() =>
+const EpisodeVideoPlayerModal = lazyWithRetry(() =>
   import('../components/EpisodeVideoPlayerModal').then((m) => ({
     default: m.EpisodeVideoPlayerModal,
   }))
 );
-const CheckoutPaymentModal = lazy(() =>
+const CheckoutPaymentModal = lazyWithRetry(() =>
   import('../components/CheckoutPaymentModal').then((m) => ({
     default: m.CheckoutPaymentModal,
   }))
@@ -57,6 +58,9 @@ const EpisodeCard: React.FC<EpisodeCardProps> = ({
 }) => {
   const [imgError, setImgError] = useState(false);
   const thumb = useMemo(() => getEpisodeThumbnail(episode, course), [episode, course]);
+  useEffect(() => {
+    setImgError(false);
+  }, [thumb]);
   const hasThumb = Boolean(thumb) && !imgError;
 
   return (
@@ -393,7 +397,7 @@ export const CourseDetailPage: React.FC = () => {
               <div className="overflow-hidden rounded-3xl border border-cyan-400/25 bg-[#0C1220] shadow-[0_24px_60px_-20px_rgba(6,182,212,0.3)]">
                 <CourseArtwork course={course} className="aspect-video w-full" />
                 <div className="p-5 sm:p-6">
-                  {canAccessAll ? (
+                  {(isEnrolled || isAdmin) ? (
                     <div className="space-y-3">
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-semibold text-cyan-300">Your Progress</span>

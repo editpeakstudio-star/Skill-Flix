@@ -267,17 +267,14 @@ export const AffiliateDashboardPage: React.FC = () => {
       .map((p) => p[0]?.toUpperCase() || '')
       .join('') || 'SF';
 
-  const statusLabel =
-    affiliate.status === 'pending'
-      ? 'Pending Approval'
-      : affiliate.status.charAt(0).toUpperCase() + affiliate.status.slice(1);
+  const effectiveStatus = affiliate.status === 'pending' ? 'active' : affiliate.status;
 
-  const statusColor =
-    affiliate.status === 'active'
-      ? 'text-emerald-300'
-      : affiliate.status === 'pending'
-        ? 'text-amber-300'
-        : 'text-rose-300';
+  const statusLabel =
+    effectiveStatus === 'active'
+      ? 'Active Partner'
+      : effectiveStatus.charAt(0).toUpperCase() + effectiveStatus.slice(1);
+
+  const statusColor = effectiveStatus === 'active' ? 'text-emerald-300' : 'text-rose-300';
 
   const handleSavePayout = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -297,7 +294,6 @@ export const AffiliateDashboardPage: React.FC = () => {
     {
       label: "Today's Earnings",
       value: formatInr(metrics.todayEarnings),
-      sub: 'Verified commissions dated today',
       icon: Calendar,
       border: 'border-emerald-500/25 hover:border-emerald-400/45',
       surface: 'from-[#071D17] via-[#0B1519] to-[#0D0A18]',
@@ -310,7 +306,6 @@ export const AffiliateDashboardPage: React.FC = () => {
     {
       label: 'Last 7 Days Earnings',
       value: formatInr(metrics.last7DaysEarnings),
-      sub: 'Verified earnings over the past 7 days',
       icon: CalendarDays,
       border: 'border-blue-500/25 hover:border-blue-400/45',
       surface: 'from-[#0A1730] via-[#0B1120] to-[#0D0A18]',
@@ -323,7 +318,6 @@ export const AffiliateDashboardPage: React.FC = () => {
     {
       label: 'Last 30 Days Earnings',
       value: formatInr(metrics.last30DaysEarnings),
-      sub: 'Verified earnings over the past 30 days',
       icon: CalendarRange,
       border: 'border-purple-500/30 hover:border-purple-400/50',
       surface: 'from-[#1C0F34] via-[#130C24] to-[#0D0A18]',
@@ -336,7 +330,6 @@ export const AffiliateDashboardPage: React.FC = () => {
     {
       label: 'Total Lifetime Earnings',
       value: formatInr(metrics.lifetimeEarnings),
-      sub: 'Combined approved & paid commissions',
       icon: Trophy,
       border: 'border-amber-500/30 hover:border-amber-400/50',
       surface: 'from-[#241608] via-[#171011] to-[#0D0A18]',
@@ -349,7 +342,6 @@ export const AffiliateDashboardPage: React.FC = () => {
     {
       label: 'Total Successful Sales',
       value: String(metrics.totalSuccessfulSales),
-      sub: `Verified paid purchases · ${metrics.conversionRate}% conversion`,
       icon: ShoppingBag,
       border: 'border-cyan-500/25 hover:border-cyan-400/45',
       surface: 'from-[#071D26] via-[#0A131C] to-[#0D0A18]',
@@ -362,10 +354,6 @@ export const AffiliateDashboardPage: React.FC = () => {
     {
       label: 'Pending Commission',
       value: formatInr(metrics.pendingCommission),
-      sub:
-        metrics.pendingOrdersCount > 0
-          ? `${metrics.pendingOrdersCount} pending order(s) awaiting verification`
-          : 'Awaiting admin verification',
       icon: Clock,
       border: 'border-orange-500/25 hover:border-orange-400/45',
       surface: 'from-[#1F120A] via-[#140E17] to-[#0D0A18]',
@@ -378,7 +366,6 @@ export const AffiliateDashboardPage: React.FC = () => {
     {
       label: 'Approved Commission',
       value: formatInr(metrics.approvedCommission),
-      sub: 'Verified and ready for payout',
       icon: BadgeCheck,
       border: 'border-indigo-400/25 hover:border-indigo-300/45',
       surface: 'from-[#121330] via-[#0F1020] to-[#0D0A18]',
@@ -391,10 +378,6 @@ export const AffiliateDashboardPage: React.FC = () => {
     {
       label: 'Paid Commission',
       value: formatInr(metrics.paidCommission),
-      sub:
-        payouts.length > 0
-          ? `Settled across ${payouts.length} recorded payout(s)`
-          : 'Total commissions paid out',
       icon: CreditCard,
       border: 'border-teal-400/25 hover:border-teal-300/45',
       surface: 'from-[#071D1C] via-[#0A131A] to-[#0D0A18]',
@@ -449,7 +432,6 @@ export const AffiliateDashboardPage: React.FC = () => {
               </div>
 
               <div className="min-w-0">
-                <p className="text-xs font-medium text-purple-300/90">Affiliate Analytics</p>
                 <h1 className="mt-0.5 truncate font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
                   {displayName}
                 </h1>
@@ -477,20 +459,18 @@ export const AffiliateDashboardPage: React.FC = () => {
                 className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-purple-300/30 bg-gradient-to-r from-[#6D28D9] to-[#4F46E5] px-5 py-2.5 text-xs font-semibold text-white shadow-[0_8px_24px_-6px_rgba(124,58,237,0.55)] transition-all duration-200 hover:-translate-y-0.5 hover:border-purple-200/45 sm:text-sm"
               >
                 <Link2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                Affiliate Links
+                Refer Link
                 <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" />
               </Link>
             </div>
           </div>
 
-          {affiliate.status !== 'active' && (
+          {effectiveStatus !== 'active' && (
             <div className="relative z-10 mt-5 rounded-2xl border border-amber-400/25 bg-amber-500/10 px-4 py-3 text-xs leading-relaxed text-amber-100">
-              {affiliate.status === 'pending' &&
-                'Your affiliate account is awaiting admin approval. Earnings and commissions activate once approved.'}
-              {affiliate.status === 'suspended' &&
+              {effectiveStatus === 'suspended' &&
                 'Your affiliate account is temporarily suspended. Contact support for assistance.'}
-              {affiliate.status === 'rejected' &&
-                'Your affiliate application was not approved. Contact support if you have questions.'}
+              {effectiveStatus === 'rejected' &&
+                'Your affiliate application is inactive. Contact support if you have questions.'}
             </div>
           )}
         </section>
@@ -519,7 +499,6 @@ export const AffiliateDashboardPage: React.FC = () => {
                     >
                       {card.value}
                     </p>
-                    <p className="mt-2.5 text-xs text-slate-400">{card.sub}</p>
                   </div>
 
                   <div
@@ -660,7 +639,7 @@ export const AffiliateDashboardPage: React.FC = () => {
                     to="/affiliate/links"
                     className="mt-5 inline-flex items-center gap-1.5 rounded-xl border border-purple-400/30 bg-purple-600/15 px-4 py-2 text-xs font-semibold text-purple-200 transition-colors hover:bg-purple-600/25 hover:text-white"
                   >
-                    Go to Affiliate Links
+                    Go to Refer Link
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </Link>
                 ) : (
@@ -770,7 +749,7 @@ export const AffiliateDashboardPage: React.FC = () => {
                           to="/affiliate/links"
                           className="font-semibold text-purple-300 underline hover:text-white"
                         >
-                          Affiliate Links
+                          Refer Link
                         </Link>{' '}
                         to start tracking sales.
                       </td>

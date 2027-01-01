@@ -115,7 +115,7 @@ export async function trackReferralVisit(
   }
 
   const record = await fetchReferralCodeRecord(code);
-  if (!record || record.status !== 'active') {
+  if (!record || (record.status !== 'active' && record.status !== 'pending')) {
     return { tracked: false, reason: 'inactive_or_missing' };
   }
 
@@ -183,9 +183,46 @@ export async function trackReferralVisit(
 }
 
 /**
+ * Automatically upgrades any legacy 'pending' affiliate + referralCode to 'active'
+ * so users who joined under the old manual approval flow get immediate access.
+ */
+export async function activatePendingAffiliate(affiliate: Affiliate): Promise<Affiliate> {
+  if (affiliate.status !== 'pending') return affiliate;
+  const activated: Affiliate = { ...affiliate, status: 'active' };
+  if (!isFirebaseConfigured || !db || !auth?.currentUser) {
+    return activated;
+  }
+  const canSelfActivate =
+    auth.currentUser.uid === affiliate.userId || isVerifiedGoogleAdminSession(auth.currentUser);
+  if (!canSelfActivate) return activated;
+
+  const now = new Date().toISOString();
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'affiliates', affiliate.id), {
+      status: 'active',
+      updatedAt: now,
+    });
+    if (affiliate.referralCode) {
+      const codeSnap = await getDoc(doc(db, 'referralCodes', affiliate.referralCode));
+      if (codeSnap.exists() && (codeSnap.data() as ReferralCodeRecord).status === 'pending') {
+        batch.update(doc(db, 'referralCodes', affiliate.referralCode), {
+          status: 'active',
+        });
+      }
+    }
+    await batch.commit();
+    return { ...activated, updatedAt: now };
+  } catch (err) {
+    console.warn('Automatic affiliate activation deferred:', err);
+    return activated;
+  }
+}
+
+/**
  * Registers a signed-in user as an affiliate partner with a unique code and URL.
  * Writes affiliates/{uid} and referralCodes/{code} atomically in a single batch.
- * Initial status is 'pending' until approved by a verified Google admin.
+ * Accounts and referral links are activated immediately without manual admin approval.
  */
 export async function joinAffiliateProgram(params: {
   user: UserProfile;
@@ -203,7 +240,11 @@ export async function joinAffiliateProgram(params: {
 
   const existingSnap = await getDoc(doc(db, 'affiliates', params.user.uid));
   if (existingSnap.exists()) {
-    return existingSnap.data() as Affiliate;
+    const existing = existingSnap.data() as Affiliate;
+    if (existing.status === 'pending') {
+      return await activatePendingAffiliate(existing);
+    }
+    return existing;
   }
 
   const code = normalizeReferralCode(params.preferredCode);
@@ -239,7 +280,7 @@ export async function joinAffiliateProgram(params: {
     userEmail: params.user.email.slice(0, 160),
     referralCode: code,
     referralUrl,
-    status: 'pending',
+    status: 'active',
     commissionRate: authoritativeRate,
     customRateEnabled: false,
     payoutDetails: (params.payoutDetails || '').trim().slice(0, 240),
@@ -251,7 +292,7 @@ export async function joinAffiliateProgram(params: {
     code,
     affiliateId: params.user.uid,
     affiliateName: (params.user.displayName.trim() || 'Partner').slice(0, 100),
-    status: 'pending',
+    status: 'active',
     createdAt: now,
   };
 
@@ -299,7 +340,7 @@ export async function recordSignupReferral(newUser: UserProfile): Promise<Referr
       return existingRef.data() as Referral;
     }
     const codeRec = await fetchReferralCodeRecord(attr.referralCode);
-    if (!codeRec || codeRec.status !== 'active' || codeRec.affiliateId !== attr.affiliateId) {
+    if (!codeRec || (codeRec.status !== 'active' && codeRec.status !== 'pending') || codeRec.affiliateId !== attr.affiliateId) {
       return null;
     }
 
@@ -351,7 +392,7 @@ export async function fetchUserReferralAttribution(
   const attr = getActiveAttribution();
   if (attr && attr.affiliateId !== userId) {
     const codeRec = await fetchReferralCodeRecord(attr.referralCode);
-    if (codeRec && codeRec.status === 'active' && codeRec.affiliateId === attr.affiliateId) {
+    if (codeRec && (codeRec.status === 'active' || codeRec.status === 'pending') && codeRec.affiliateId === attr.affiliateId) {
       return {
         affiliateId: attr.affiliateId,
         referralCode: attr.referralCode,
@@ -585,7 +626,7 @@ export async function createPendingOrderWithAffiliateTracking(order: Order): Pro
     safeOrder.affiliateId !== safeOrder.userId
   ) {
     const codeRec = await fetchReferralCodeRecord(safeOrder.referralCode);
-    if (codeRec && codeRec.status === 'active' && codeRec.affiliateId === safeOrder.affiliateId) {
+    if (codeRec && (codeRec.status === 'active' || codeRec.status === 'pending') && codeRec.affiliateId === safeOrder.affiliateId) {
       const pendingAo: AffiliateOrder = {
         id: safeOrder.id,
         orderId: safeOrder.id,
@@ -772,7 +813,12 @@ export async function fetchOwnAffiliate(userId: string): Promise<Affiliate | nul
   if (!isFirebaseConfigured || !db) return null;
   try {
     const snap = await getDoc(doc(db, 'affiliates', userId));
-    return snap.exists() ? (snap.data() as Affiliate) : null;
+    if (!snap.exists()) return null;
+    const aff = { ...(snap.data() as Affiliate), id: snap.id };
+    if (aff.status === 'pending') {
+      return await activatePendingAffiliate(aff);
+    }
+    return aff;
   } catch {
     return null;
   }
@@ -814,8 +860,41 @@ export async function adminLoadAffiliateSystemData(): Promise<{
     getDocs(query(collection(db, 'payouts'), limit(300))),
   ]);
 
+  const rawAffiliates = affSnap.docs.map((d) => ({ ...(d.data() as Affiliate), id: d.id }));
+  const pendingAffiliates = rawAffiliates.filter((a) => a.status === 'pending');
+  if (pendingAffiliates.length > 0) {
+    const now = new Date().toISOString();
+    try {
+      for (let i = 0; i < pendingAffiliates.length; i += 200) {
+        const chunk = pendingAffiliates.slice(i, i + 200);
+        const batch = writeBatch(db);
+        for (const aff of chunk) {
+          batch.update(doc(db, 'affiliates', aff.id), { status: 'active', updatedAt: now });
+          if (aff.referralCode) {
+            batch.set(
+              doc(db, 'referralCodes', aff.referralCode),
+              {
+                code: aff.referralCode,
+                affiliateId: aff.id,
+                affiliateName: (aff.userName.trim() || 'Partner').slice(0, 100),
+                status: 'active',
+                createdAt: aff.createdAt || now,
+              },
+              { merge: true }
+            );
+          }
+        }
+        await batch.commit();
+      }
+    } catch (err) {
+      console.warn('Could not batch-activate legacy pending affiliates:', err);
+    }
+  }
+
   return {
-    affiliates: affSnap.docs.map((d) => ({ ...(d.data() as Affiliate), id: d.id })),
+    affiliates: rawAffiliates.map((a) =>
+      a.status === 'pending' ? { ...a, status: 'active' as AffiliateStatus } : a
+    ),
     clicks: clkSnap.docs.map((d) => ({ ...(d.data() as ReferralClick), id: d.id })),
     referrals: refSnap.docs.map((d) => ({ ...(d.data() as Referral), id: d.id })),
     affiliateOrders: ordSnap.docs.map((d) => ({ ...(d.data() as AffiliateOrder), id: d.id })),
@@ -956,7 +1035,7 @@ export async function adminSettleOrderAndCommission(params: {
         const affSnap = await getDoc(doc(db, 'affiliates', affiliateId));
         if (affSnap.exists()) {
           const aff = affSnap.data() as Affiliate;
-          if (aff.status === 'active') {
+          if (aff.status === 'active' || aff.status === 'pending') {
             const appliedRate = aff.customRateEnabled
               ? Math.min(100, Math.max(0, aff.commissionRate))
               : Math.min(100, Math.max(0, defaultCommissionRate || 50));

@@ -53,8 +53,8 @@ const GUEST_DRAWER_ITEMS: ReadonlyArray<{
 const AUTH_DRAWER_ITEMS = [
   { to: '/', label: 'Home', icon: Home, end: true, accent: 'lavender' as const },
   { to: '/dashboard?tab=courses', label: 'My Courses', icon: BookOpen, accent: 'blue' as const },
-  { to: '/affiliate/dashboard', label: 'Affiliate Dashboard', icon: LayoutDashboard, accent: 'violet' as const },
-  { to: '/affiliate/links', label: 'Affiliate Links', icon: Link2, accent: 'blue' as const },
+  { to: '/affiliate/dashboard', label: 'User Dashboard', icon: LayoutDashboard, accent: 'violet' as const },
+  { to: '/affiliate/links', label: 'Refer Link', icon: Link2, accent: 'blue' as const },
   { to: '/affiliate/tracking', label: 'Tracking Dashboard', icon: BarChart3, accent: 'lavender' as const },
   { to: '/leaderboard', label: 'Leaderboard', icon: Trophy, accent: 'lavender' as const },
   { to: '/profile#settings', label: 'Settings', icon: Settings, accent: 'violet' as const },

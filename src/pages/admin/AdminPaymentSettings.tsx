@@ -12,6 +12,7 @@ import {
   Smartphone,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { copyToClipboard } from '../../lib/clipboard';
 import {
   fetchCloudinarySettings,
   fetchGatewayStatus,
@@ -132,12 +133,12 @@ export const AdminPaymentSettings: React.FC<AdminPaymentSettingsProps> = ({ onAc
       : '/api/payments/webhook';
 
   const handleCopyWebhook = async () => {
-    try {
-      await navigator.clipboard.writeText(webhookUrl);
+    const ok = await copyToClipboard(webhookUrl);
+    if (ok) {
       setCopiedWebhook(true);
       notify('Webhook URL copied', webhookUrl);
       window.setTimeout(() => setCopiedWebhook(false), 2000);
-    } catch {
+    } else {
       notify('Copy failed', 'Please copy the webhook URL manually.', 'error');
     }
   };

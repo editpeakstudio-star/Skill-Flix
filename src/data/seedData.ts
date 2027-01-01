@@ -10,17 +10,27 @@ import type {
   UserProfile,
 } from '../types';
 
+import heroCreatorImg from '../assets/images/hero_creator_cutout_v3.png';
+import heroStudioImg from '../assets/images/hero_skillflix_studio_1798578836388.jpg';
+import skillsProImg from '../assets/images/course_skills_pro_1798578836991.jpg';
+import editingProImg from '../assets/images/editing_pro_cover_1798740498744.jpg';
+import contentCreationImg from '../assets/images/content_creation_cover_v2_1798740512382.jpg';
+import mentorshipImg from '../assets/images/mentorship_cover_1798740500550.jpg';
+import marketingProImg from '../assets/images/course_marketing_pro_1798578839946.jpg';
+import aiAutomationImg from '../assets/images/course_ai_automation_1798578839108.jpg';
+import founderPortraitImg from '../assets/images/founder_portrait_1798578841057.jpg';
+
 // Exact generated studio asset paths
 export const ASSETS = {
-  heroCreator: '/src/assets/images/hero_creator_cutout_v3.png',
-  heroStudio: '/src/assets/images/hero_skillflix_studio_1798578836388.jpg',
-  skillsPro: '/src/assets/images/course_skills_pro_1798578836991.jpg',
-  editingPro: '/src/assets/images/editing_pro_cover_1798740498744.jpg',
-  contentCreation: '/src/assets/images/content_creation_cover_v2_1798740512382.jpg',
-  mentorship: '/src/assets/images/mentorship_cover_1798740500550.jpg',
-  marketingPro: '/src/assets/images/course_marketing_pro_1798578839946.jpg',
-  aiAutomation: '/src/assets/images/course_ai_automation_1798578839108.jpg',
-  founderPortrait: '/src/assets/images/founder_portrait_1798578841057.jpg',
+  heroCreator: heroCreatorImg,
+  heroStudio: heroStudioImg,
+  skillsPro: skillsProImg,
+  editingPro: editingProImg,
+  contentCreation: contentCreationImg,
+  mentorship: mentorshipImg,
+  marketingPro: marketingProImg,
+  aiAutomation: aiAutomationImg,
+  founderPortrait: founderPortraitImg,
 };
 
 export const INITIAL_SETTINGS: PlatformSettings = {

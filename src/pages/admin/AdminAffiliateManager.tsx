@@ -165,7 +165,9 @@ export const AdminAffiliateManager: React.FC = () => {
   const filteredPartners = useMemo(() => {
     const q = partnerSearch.trim().toLowerCase();
     return partnerRows.filter((row) => {
-      const matchStatus = partnerStatusFilter === 'all' || row.affiliate.status === partnerStatusFilter;
+      const normalizedStatus: AffiliateStatus =
+        row.affiliate.status === 'pending' ? 'active' : row.affiliate.status;
+      const matchStatus = partnerStatusFilter === 'all' || normalizedStatus === partnerStatusFilter;
       const matchQ =
         !q ||
         row.affiliate.userName.toLowerCase().includes(q) ||
@@ -339,8 +341,9 @@ export const AdminAffiliateManager: React.FC = () => {
   }, [courseReportRows, courseReportSearch]);
 
   const summary = useMemo(() => {
-    const activeCount = affiliates.filter((a) => a.status === 'active').length;
-    const pendingCount = affiliates.filter((a) => a.status === 'pending').length;
+    const activeCount = affiliates.filter(
+      (a) => a.status === 'active' || a.status === 'pending'
+    ).length;
     const totalPendingInr = commissions
       .filter((c) => c.status === 'pending')
       .reduce((s, c) => s + c.commissionAmountInr, 0);
@@ -350,7 +353,7 @@ export const AdminAffiliateManager: React.FC = () => {
     const totalPaidInr = commissions
       .filter((c) => c.status === 'paid')
       .reduce((s, c) => s + c.commissionAmountInr, 0);
-    return { activeCount, pendingCount, totalPendingInr, totalApprovedInr, totalPaidInr };
+    return { activeCount, totalPendingInr, totalApprovedInr, totalPaidInr };
   }, [affiliates, commissions]);
 
   const handleStatusChange = async (aff: Affiliate, status: AffiliateStatus) => {
@@ -529,7 +532,7 @@ export const AdminAffiliateManager: React.FC = () => {
       {/* KPI Summary Row */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         {[
-          { label: 'Active Partners', value: String(summary.activeCount), sub: `${summary.pendingCount} pending approval` },
+          { label: 'Active Partners', value: String(summary.activeCount), sub: 'Automatically activated' },
           { label: 'Total Clicks', value: String(clicks.length), sub: `${clicks.filter((c) => c.isUnique).length} unique visitors` },
           { label: 'Pending Commission', value: formatInr(summary.totalPendingInr), sub: 'Awaiting review' },
           { label: 'Approved Ready', value: formatInr(summary.totalApprovedInr), sub: 'Ready for payout' },
@@ -616,7 +619,6 @@ export const AdminAffiliateManager: React.FC = () => {
               className="rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121829] px-3 py-2 text-sm"
             >
               <option value="all">All Statuses</option>
-              <option value="pending">Pending</option>
               <option value="active">Active</option>
               <option value="suspended">Suspended</option>
               <option value="rejected">Rejected</option>
@@ -678,17 +680,21 @@ export const AdminAffiliateManager: React.FC = () => {
                             </div>
                           </td>
                           <td className="px-4 py-3.5 align-top">
-                            <span
-                              className={`inline-flex rounded-full px-2 py-0.5 font-semibold capitalize ${
-                                a.status === 'active'
-                                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                                  : a.status === 'pending'
-                                    ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                                    : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-                              }`}
-                            >
-                              {a.status}
-                            </span>
+                            {(() => {
+                              const effectiveStatus: AffiliateStatus =
+                                a.status === 'pending' ? 'active' : a.status;
+                              return (
+                                <span
+                                  className={`inline-flex rounded-full px-2 py-0.5 font-semibold capitalize ${
+                                    effectiveStatus === 'active'
+                                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                                      : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                                  }`}
+                                >
+                                  {effectiveStatus}
+                                </span>
+                              );
+                            })()}
                           </td>
                           <td className="px-4 py-3.5 align-top font-mono tabular-nums">
                             {row.effectiveRate}%
@@ -711,25 +717,7 @@ export const AdminAffiliateManager: React.FC = () => {
                           </td>
                           <td className="px-4 py-3.5 align-top text-right">
                             <div className="inline-flex flex-wrap justify-end gap-1.5">
-                              {a.status === 'pending' && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleStatusChange(a, 'active')}
-                                    className="rounded bg-emerald-600 px-2 py-1 font-semibold text-white hover:bg-emerald-700"
-                                  >
-                                    Approve
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleStatusChange(a, 'rejected')}
-                                    className="rounded bg-rose-600 px-2 py-1 font-semibold text-white hover:bg-rose-700"
-                                  >
-                                    Reject
-                                  </button>
-                                </>
-                              )}
-                              {a.status === 'active' && (
+                              {(a.status === 'active' || a.status === 'pending') && (
                                 <button
                                   type="button"
                                   onClick={() => handleStatusChange(a, 'suspended')}

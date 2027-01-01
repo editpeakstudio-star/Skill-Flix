@@ -103,7 +103,7 @@ export const AdminUsersManager: React.FC<AdminUsersManagerProps> = ({
   const activeAffiliateByUid = useMemo(() => {
     const map = new Map<string, Affiliate>();
     for (const aff of affiliatesList) {
-      if (aff.status === 'active') map.set(aff.userId, aff);
+      if (aff.status === 'active' || aff.status === 'pending') map.set(aff.userId, aff);
     }
     return map;
   }, [affiliatesList]);

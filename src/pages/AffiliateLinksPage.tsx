@@ -15,6 +15,7 @@ import {
 import { CourseAffiliateLinkGenerator } from '../components/affiliate/CourseAffiliateLinkGenerator';
 import { useApp } from '../context/AppContext';
 import { useAffiliateData } from '../hooks/useAffiliateData';
+import { copyToClipboard } from '../lib/clipboard';
 
 export const AffiliateLinksPage: React.FC = () => {
   const { currentUser, settings, notify } = useApp();
@@ -67,23 +68,13 @@ export const AffiliateLinksPage: React.FC = () => {
   }
 
   const attributionDays = settings.attributionWindowDays ?? 30;
-  const statusLabel =
-    affiliate.status === 'active'
-      ? 'Active Partner'
-      : affiliate.status === 'pending'
-        ? 'Pending Approval'
-        : 'Suspended';
-
-  const statusTextClass =
-    affiliate.status === 'active'
-      ? 'text-emerald-300'
-      : affiliate.status === 'pending'
-        ? 'text-amber-300'
-        : 'text-rose-300';
+  const effectiveStatus = affiliate.status === 'pending' ? 'active' : affiliate.status;
+  const statusLabel = effectiveStatus === 'active' ? 'Active Partner' : 'Suspended';
+  const statusTextClass = effectiveStatus === 'active' ? 'text-emerald-300' : 'text-rose-300';
 
   const copyText = async (text: string, label: string, target: 'link' | 'code') => {
-    try {
-      await navigator.clipboard.writeText(text);
+    const ok = await copyToClipboard(text);
+    if (ok) {
       if (target === 'link') {
         setCopiedLink(true);
         window.setTimeout(() => setCopiedLink(false), 2000);
@@ -92,7 +83,7 @@ export const AffiliateLinksPage: React.FC = () => {
         window.setTimeout(() => setCopiedCode(false), 2000);
       }
       notify(`${label} copied`, text, 'success');
-    } catch {
+    } else {
       notify('Copy failed', 'Please copy manually.', 'error');
     }
   };
@@ -149,7 +140,7 @@ export const AffiliateLinksPage: React.FC = () => {
               Back to Affiliate Dashboard
             </Link>
             <h1 className="mt-1.5 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
-              Affiliate Links
+              Refer Link
             </h1>
             <p className="mt-0.5 text-xs text-slate-400 sm:text-sm">
               Copy your personal link or generate trackable links for individual Skill Flix courses.
@@ -194,7 +185,7 @@ export const AffiliateLinksPage: React.FC = () => {
           <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
             <div>
               <h2 className="font-display text-base font-bold text-white sm:text-lg">
-                Your Personal Affiliate Link
+                Your Personal Refer Link
               </h2>
               <p className="mt-0.5 text-xs text-slate-300">
                 Earn <strong className="text-emerald-300">{effectiveRate}% commission</strong> with{' '}
@@ -237,9 +228,9 @@ export const AffiliateLinksPage: React.FC = () => {
 
 
 
-          {affiliate.status !== 'active' && (
+          {effectiveStatus !== 'active' && (
             <p className="mt-3 rounded-lg border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-              Your partner account is currently <strong className="capitalize">{affiliate.status}</strong>. Links activate once approved by an admin.
+              Your partner account is currently <strong className="capitalize">{effectiveStatus}</strong>. Contact support if you need assistance.
             </p>
           )}
         </section>

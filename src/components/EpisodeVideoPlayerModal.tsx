@@ -178,6 +178,9 @@ const PlaylistEpisodeRow: React.FC<PlaylistEpisodeRowProps> = ({
 }) => {
   const [imgError, setImgError] = useState(false);
   const thumb = useMemo(() => getEpisodeThumbnail(ep, course), [ep, course]);
+  useEffect(() => {
+    setImgError(false);
+  }, [thumb]);
   const hasThumb = Boolean(thumb) && !imgError;
 
   return (

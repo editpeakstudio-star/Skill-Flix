@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -8,24 +8,25 @@ import { ToastContainer } from './components/ToastContainer';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { HomePage } from './pages/HomePage';
 import { ReferralTracker } from './components/ReferralTracker';
+import { lazyWithRetry } from './lib/lazyWithRetry';
 
-const CoursesPage = lazy(() => import('./pages/CoursesPage').then((m) => ({ default: m.CoursesPage })));
-const CourseDetailPage = lazy(() => import('./pages/CourseDetailPage').then((m) => ({ default: m.CourseDetailPage })));
-const AboutPage = lazy(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
-const IncomeSourcesPage = lazy(() => import('./pages/IncomeSourcesPage').then((m) => ({ default: m.IncomeSourcesPage })));
-const ContactPage = lazy(() => import('./pages/ContactPage').then((m) => ({ default: m.ContactPage })));
-const LegalPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.LegalPage })));
-const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
-const RegisterPage = lazy(() => import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })));
-const UserDashboardPage = lazy(() => import('./pages/UserDashboardPage').then((m) => ({ default: m.UserDashboardPage })));
-const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
-const AdminLoginPage = lazy(() => import('./pages/admin/AdminLoginPage').then((m) => ({ default: m.AdminLoginPage })));
-const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })));
-const AffiliateProgramPage = lazy(() => import('./pages/AffiliateProgramPage').then((m) => ({ default: m.AffiliateProgramPage })));
-const AffiliateDashboardPage = lazy(() => import('./pages/AffiliateDashboardPage').then((m) => ({ default: m.AffiliateDashboardPage })));
-const AffiliateLinksPage = lazy(() => import('./pages/AffiliateLinksPage').then((m) => ({ default: m.AffiliateLinksPage })));
-const AffiliateTrackingPage = lazy(() => import('./pages/AffiliateTrackingPage').then((m) => ({ default: m.AffiliateTrackingPage })));
-const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage').then((m) => ({ default: m.LeaderboardPage })));
+const CoursesPage = lazyWithRetry(() => import('./pages/CoursesPage').then((m) => ({ default: m.CoursesPage })));
+const CourseDetailPage = lazyWithRetry(() => import('./pages/CourseDetailPage').then((m) => ({ default: m.CourseDetailPage })));
+const AboutPage = lazyWithRetry(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
+const IncomeSourcesPage = lazyWithRetry(() => import('./pages/IncomeSourcesPage').then((m) => ({ default: m.IncomeSourcesPage })));
+const ContactPage = lazyWithRetry(() => import('./pages/ContactPage').then((m) => ({ default: m.ContactPage })));
+const LegalPage = lazyWithRetry(() => import('./pages/LegalPage').then((m) => ({ default: m.LegalPage })));
+const LoginPage = lazyWithRetry(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const RegisterPage = lazyWithRetry(() => import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })));
+const UserDashboardPage = lazyWithRetry(() => import('./pages/UserDashboardPage').then((m) => ({ default: m.UserDashboardPage })));
+const ProfilePage = lazyWithRetry(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
+const AdminLoginPage = lazyWithRetry(() => import('./pages/admin/AdminLoginPage').then((m) => ({ default: m.AdminLoginPage })));
+const AdminDashboardPage = lazyWithRetry(() => import('./pages/admin/AdminDashboardPage'));
+const AffiliateProgramPage = lazyWithRetry(() => import('./pages/AffiliateProgramPage').then((m) => ({ default: m.AffiliateProgramPage })));
+const AffiliateDashboardPage = lazyWithRetry(() => import('./pages/AffiliateDashboardPage').then((m) => ({ default: m.AffiliateDashboardPage })));
+const AffiliateLinksPage = lazyWithRetry(() => import('./pages/AffiliateLinksPage').then((m) => ({ default: m.AffiliateLinksPage })));
+const AffiliateTrackingPage = lazyWithRetry(() => import('./pages/AffiliateTrackingPage').then((m) => ({ default: m.AffiliateTrackingPage })));
+const LeaderboardPage = lazyWithRetry(() => import('./pages/LeaderboardPage').then((m) => ({ default: m.LeaderboardPage })));
 
 function RouteFallback() {
   return (

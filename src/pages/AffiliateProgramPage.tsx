@@ -51,7 +51,7 @@ const FAQS = [
   },
   {
     q: 'Do new affiliate accounts need approval?',
-    a: 'Yes. Once you register your unique referral code, your account starts in Pending Approval status. An authorized Skill Flix administrator reviews and activates your link so it begins tracking clicks and commissions.',
+    a: 'No. As soon as you register your unique referral code, your affiliate account is activated automatically and your referral link works immediately for sharing, click tracking, and commissions.',
   },
 ];
 
@@ -134,8 +134,8 @@ export const AffiliateProgramPage: React.FC = () => {
       });
       setExistingAffiliate(aff);
       notify(
-        'Affiliate application submitted',
-        `Your referral code ${aff.referralCode} is ready and awaiting admin approval.`
+        'Affiliate account activated',
+        `Your referral code ${aff.referralCode} is active and ready to share immediately.`
       );
       navigate('/affiliate/dashboard');
     } catch (err) {
@@ -380,7 +380,7 @@ export const AffiliateProgramPage: React.FC = () => {
             ) : existingAffiliate ? (
               <div className="mt-7 space-y-4 rounded-2xl border border-purple-100 bg-[#F6F2FF] p-5 text-center">
                 <p className="text-xs font-semibold uppercase tracking-wide text-[#7B1FFE]">
-                  Status: {existingAffiliate.status}
+                  Status: {existingAffiliate.status === 'pending' ? 'active' : existingAffiliate.status}
                 </p>
                 <code className="block break-all rounded-xl bg-white px-4 py-3 font-mono text-sm font-bold text-[#2A0A6D]">
                   {existingAffiliate.referralUrl}

@@ -14,6 +14,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { copyToClipboard } from '../lib/clipboard';
 import { formatMoney, uid } from '../lib/dataService';
 import {
   buildUpiDeepLink,
@@ -156,12 +157,12 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
   const bothDisabled = !paymentConfig.manualEnabled && !paymentConfig.autoEnabled;
 
   const handleCopyUpi = async () => {
-    try {
-      await navigator.clipboard.writeText(paymentConfig.upiId);
+    const ok = await copyToClipboard(paymentConfig.upiId);
+    if (ok) {
       setCopiedUpi(true);
       notify('UPI ID copied', paymentConfig.upiId);
       window.setTimeout(() => setCopiedUpi(false), 2000);
-    } catch {
+    } else {
       notify('Copy failed', 'Select and copy the UPI ID manually.', 'error');
     }
   };

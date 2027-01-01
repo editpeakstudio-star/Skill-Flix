@@ -86,7 +86,7 @@ export const RegisterPage: React.FC = () => {
     fetchReferralCodeRecord(candidateCode)
       .then((record) => {
         if (!active) return;
-        if (record && record.status === 'active') {
+        if (record && (record.status === 'active' || record.status === 'pending')) {
           setReferralInfo({
             code: record.code,
             referralName: record.affiliateName?.trim() || 'Verified Partner',

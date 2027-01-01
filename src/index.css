@@ -136,8 +136,8 @@
 }
 
 @keyframes sfPulseRing {
-  0%, 100% { opacity: 0.55; transform: scale(1); }
-  50% { opacity: 0.9; transform: scale(1.025); }
+  0%, 100% { opacity: 0.55; transform: translate3d(0, 0, 0) scale(1); }
+  50% { opacity: 0.9; transform: translate3d(0, 0, 0) scale(1.025); }
 }
 
 .animate-fade-slide {
@@ -166,6 +166,8 @@
 
 .animate-ring-glow {
   animation: sfPulseRing 4.5s ease-in-out infinite;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
 }
 
 @media (prefers-reduced-motion: reduce) {

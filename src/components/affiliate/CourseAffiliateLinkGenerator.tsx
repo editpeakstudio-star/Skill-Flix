@@ -59,7 +59,7 @@ export const CourseAffiliateLinkGenerator: React.FC<CourseAffiliateLinkGenerator
     const ok = await copyToClipboard(courseUrl);
     if (ok) {
       setCopiedCourseId(courseId);
-      notify('Affiliate link copied successfully!', courseUrl, 'success');
+      notify('Refer Link copied successfully!', courseUrl, 'success');
       window.setTimeout(() => {
         setCopiedCourseId((prev) => (prev === courseId ? '' : prev));
       }, 2500);
@@ -87,7 +87,7 @@ export const CourseAffiliateLinkGenerator: React.FC<CourseAffiliateLinkGenerator
       <div className="flex flex-col justify-between gap-2 border-b border-white/[0.08] pb-3.5 sm:flex-row sm:items-end">
         <div>
           <h2 className="font-display text-lg font-bold tracking-tight text-white sm:text-xl">
-            Course Affiliate Links
+            Course Refer Link
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
             Every course link below is automatically generated with your referral code. Tap Copy Link to share and earn {effectiveRate}% per verified sale.
@@ -329,7 +329,7 @@ export const CourseAffiliateLinkGenerator: React.FC<CourseAffiliateLinkGenerator
                           role="status"
                           className="text-center text-[11px] font-semibold text-emerald-300"
                         >
-                          Affiliate link copied successfully!
+                          Refer Link copied successfully!
                         </p>
                       )}
                     </div>
