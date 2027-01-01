@@ -7,14 +7,11 @@ import {
   Check,
   ChevronDown,
   GraduationCap,
-  Headphones,
-  Play,
   ShieldCheck,
   Star,
   TrendingUp,
   Users,
   Wallet,
-  Zap,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
@@ -80,187 +77,185 @@ export const HomePage: React.FC = () => {
   return (
     <div className="w-full overflow-x-hidden bg-[#F6F2FF] text-[#0E0A1F]">
       {/* ============================================================
-          1. HERO SECTION (Mobile-first Android hero matching reference)
+          1. HERO SECTION (Dark navy & electric-blue hero matching reference)
       ============================================================ */}
-      <section className="relative overflow-hidden bg-hero-royal text-white">
-        {/* Ambient radial violet light ribbons */}
+      <section className="relative overflow-hidden bg-[#020817] text-white">
+        {/* Deep navy radial base + electric-blue ambient glows */}
         <div
-          className="pointer-events-none absolute -left-24 top-16 h-72 w-72 rounded-full bg-[#A855F7]/25 blur-[90px]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_78%_56%_at_50%_30%,#0B3391_0%,#051646_42%,#020817_82%)]"
           aria-hidden="true"
         />
         <div
-          className="pointer-events-none absolute -right-24 top-28 h-80 w-80 rounded-full bg-[#6366F1]/25 blur-[100px]"
+          className="pointer-events-none absolute -right-24 -top-10 h-[360px] w-[360px] rotate-12 rounded-full bg-[#1D4ED8]/40 blur-[100px] sm:h-[460px] sm:w-[460px]"
           aria-hidden="true"
         />
+        <div
+          className="pointer-events-none absolute -left-24 bottom-16 h-[320px] w-[320px] rounded-full bg-[#0B3B9E]/40 blur-[95px] sm:h-[420px] sm:w-[420px]"
+          aria-hidden="true"
+        />
+        {/* Sweeping dark navy wave contours matching reference depth */}
+        <svg
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[58%] w-full opacity-90"
+          viewBox="0 0 1440 520"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M0,180 C340,290 660,30 1080,145 C1240,190 1350,150 1440,110 L1440,520 L0,520 Z"
+            fill="url(#sf-hero-ribbon-1)"
+          />
+          <path
+            d="M0,290 C380,140 760,380 1190,235 C1300,198 1380,210 1440,225 L1440,520 L0,520 Z"
+            fill="url(#sf-hero-ribbon-2)"
+          />
+          <defs>
+            <linearGradient id="sf-hero-ribbon-1" x1="0" y1="0" x2="1440" y2="520" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="rgba(14, 52, 148, 0.34)" />
+              <stop offset="55%" stopColor="rgba(3, 12, 38, 0.72)" />
+              <stop offset="100%" stopColor="rgba(7, 29, 92, 0.45)" />
+            </linearGradient>
+            <linearGradient id="sf-hero-ribbon-2" x1="0" y1="0" x2="1440" y2="520" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="rgba(2, 8, 24, 0.88)" />
+              <stop offset="60%" stopColor="rgba(3, 14, 46, 0.9)" />
+              <stop offset="100%" stopColor="rgba(12, 46, 134, 0.42)" />
+            </linearGradient>
+          </defs>
+        </svg>
 
-        <div className="relative z-10 mx-auto max-w-7xl px-5 pb-20 pt-10 sm:px-8 sm:pt-14 lg:pb-28 lg:pt-20">
-          <div className="flex flex-col items-center lg:grid lg:grid-cols-12 lg:items-center lg:gap-12">
-            {/* Circular Hero Illustration + Floating 3D Icons */}
-            <div className="relative mt-4 flex w-full max-w-[360px] items-center justify-center sm:mt-6 sm:max-w-[420px] lg:order-2 lg:col-span-6 lg:mt-4 lg:max-w-[480px] lg:justify-self-center">
-              {/* Outer decorative dashed orbital ring */}
+        <div className="relative z-10 mx-auto flex max-w-4xl flex-col items-center px-5 pb-14 pt-12 text-center sm:px-8 sm:pb-16 sm:pt-16 lg:pb-20 lg:pt-20">
+          {/* Central Glowing Circular Creator Visual + Floating Icons */}
+          <div className="relative flex w-full max-w-[356px] items-center justify-center sm:max-w-[430px] lg:max-w-[490px]">
+            {/* Outer decorative dashed orbital ring */}
+            <div
+              className="pointer-events-none absolute h-[318px] w-[318px] rounded-full border border-dashed border-sky-200/35 sm:h-[382px] sm:w-[382px] lg:h-[426px] lg:w-[426px]"
+              aria-hidden="true"
+            />
+            {/* Secondary subtle translucent navy ring aura */}
+            <div
+              className="pointer-events-none absolute h-[292px] w-[292px] rounded-full bg-[radial-gradient(circle,rgba(29,78,216,0.22)_0%,rgba(6,24,78,0.42)_68%,transparent_72%)] sm:h-[350px] sm:w-[350px] lg:h-[392px] lg:w-[392px]"
+              aria-hidden="true"
+            />
+            {/* Ambient glowing electric-blue halo */}
+            <div
+              className="animate-ring-glow pointer-events-none absolute h-[272px] w-[272px] rounded-full bg-[#2563EB]/40 blur-2xl sm:h-[328px] sm:w-[328px] lg:h-[368px] lg:w-[368px]"
+              aria-hidden="true"
+            />
+
+            {/* Main circular portrait ring — bottom clipped to circle while top remains uncropped */}
+            <div className="relative h-[264px] w-[264px] sm:h-[316px] sm:w-[316px] lg:h-[352px] lg:w-[352px]">
+              {/* Layer 1: Circular deep navy-blue gradient backdrop + glowing electric-blue rim */}
               <div
-                className="pointer-events-none absolute h-[298px] w-[298px] rounded-full border border-dashed border-purple-200/35 sm:h-[364px] sm:w-[364px] lg:h-[420px] lg:w-[420px]"
+                className="absolute inset-0 rounded-full border-[3.5px] border-[#E0F2FE] bg-[radial-gradient(circle_at_50%_26%,#0F49C7_0%,#061B54_58%,#02091E_100%)] shadow-[0_0_22px_rgba(56,189,248,0.68),0_0_62px_rgba(37,99,235,0.78),inset_0_0_28px_rgba(37,99,235,0.48)] sm:border-[4px]"
                 aria-hidden="true"
               />
-              {/* Ambient glowing halo */}
-              <div
-                className="animate-ring-glow pointer-events-none absolute h-[270px] w-[270px] rounded-full bg-[#9333EA]/40 blur-2xl sm:h-[330px] sm:w-[330px] lg:h-[380px] lg:w-[380px]"
-                aria-hidden="true"
-              />
-
-              {/* Main circular portrait ring — bottom clipped to circle while top remains uncropped */}
-              <div className="relative h-[248px] w-[248px] sm:h-[304px] sm:w-[304px] lg:h-[354px] lg:w-[354px]">
-                {/* Layer 1: Circular purple gradient backdrop + crisp white border & violet glow */}
-                <div
-                  className="absolute inset-0 rounded-full border-[5px] border-white/85 bg-[radial-gradient(circle_at_45%_28%,#7A28FF_0%,#5B11DC_60%,#4307AC_100%)] shadow-[0_24px_70px_-10px_rgba(123,31,254,0.85),0_0_0_10px_rgba(196,181,253,0.18)]"
-                  aria-hidden="true"
+              {/* Layer 2: Uncropped full-head student portrait aligned flush to the inner bottom semicircle */}
+              <div className="pointer-events-none absolute -top-[18%] bottom-[4px] left-[4px] right-[4px] flex items-end justify-center overflow-hidden rounded-b-full">
+                <img
+                  src={ASSETS.heroCreator}
+                  alt="Skill Flix young creator wearing Skill Flix hoodie and holding a laptop"
+                  className="h-auto w-full select-none object-contain object-bottom"
                 />
-                {/* Layer 2: Uncropped full-head student portrait aligned flush to the inner bottom semicircle */}
-                <div className="pointer-events-none absolute -top-[20%] bottom-[5px] left-[5px] right-[5px] flex items-end justify-center overflow-hidden rounded-b-full">
-                  <img
-                    src={ASSETS.heroCreator}
-                    alt="Skill Flix young creator wearing Skill Flix hoodie and holding a laptop"
-                    className="h-auto w-full select-none object-contain object-bottom"
-                  />
-                </div>
-              </div>
-
-              {/* Floating translucent purple glass spheres */}
-              <span
-                className="animate-float-c pointer-events-none absolute left-4 top-[38%] h-5 w-5 rounded-full bg-gradient-to-br from-purple-200 via-[#A855F7] to-[#4C1D95] shadow-lg"
-                aria-hidden="true"
-              />
-              <span
-                className="animate-float-a pointer-events-none absolute right-2 top-[48%] h-6 w-6 rounded-full bg-gradient-to-br from-purple-100 via-[#9333EA] to-[#3B0764] shadow-lg"
-                aria-hidden="true"
-              />
-              <span
-                className="animate-float-b pointer-events-none absolute right-14 top-3 h-3.5 w-3.5 rounded-full bg-purple-200/80 shadow"
-                aria-hidden="true"
-              />
-
-              {/* Floating 3D Learning & Creative Software Icon Tiles */}
-              <FloatingIcon
-                variant="pr"
-                className="animate-float-a absolute left-0 top-3 sm:-left-2 sm:top-5"
-              />
-              <FloatingIcon
-                variant="ae"
-                className="animate-float-b absolute right-0 top-7 sm:-right-2 sm:top-9"
-              />
-              <FloatingIcon
-                variant="youtube"
-                className="animate-float-c absolute bottom-6 left-1 sm:bottom-9 sm:-left-1"
-              />
-              <FloatingIcon
-                variant="clapper"
-                className="animate-float-d absolute bottom-2 right-2 sm:bottom-5 sm:right-0"
-              />
-            </div>
-
-            {/* Hero Copy + Trust Indicator + CTAs */}
-            <div className="mt-7 flex flex-col items-center text-center lg:order-1 lg:col-span-6 lg:mt-0 lg:items-start lg:text-left">
-              {/* Real Student Count Trust Pill */}
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/95 px-4 py-1.5 text-sm font-bold text-[#1B0642] shadow-[0_12px_30px_-8px_rgba(76,29,149,0.45)]">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#7B1FFE]/12 text-[#7B1FFE]">
-                  <GraduationCap className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <span className="tabular-nums">{formattedStudents} Students</span>
-              </div>
-
-              {/* Main Headline */}
-              <h1 className="mt-5 max-w-xl font-display text-[clamp(2.25rem,5.2vw,3.9rem)] font-bold leading-[1.08] tracking-tight text-white text-balance">
-                Learn New Skills, Build a{' '}
-                <span className="relative inline-block text-brand-light-gradient">
-                  Better Future
-                  <svg
-                    className="pointer-events-none absolute -bottom-1.5 left-0 w-full"
-                    viewBox="0 0 260 12"
-                    fill="none"
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M3 9C68 2.5 190 2.5 257 7.5"
-                      stroke="url(#sf-underline-grad)"
-                      strokeWidth="4"
-                      strokeLinecap="round"
-                    />
-                    <defs>
-                      <linearGradient id="sf-underline-grad" x1="0" y1="0" x2="260" y2="0" gradientUnits="userSpaceOnUse">
-                        <stop stopColor="#C084FC" />
-                        <stop offset="1" stopColor="#818CF8" />
-                      </linearGradient>
-                    </defs>
-                  </svg>
-                </span>
-                .
-              </h1>
-
-              {/* Supporting Copy */}
-              <p className="mt-5 max-w-lg text-[15px] leading-relaxed text-purple-100/85 sm:text-base">
-                Expert-led digital skill courses, flexible self-paced learning, and a supportive creator community built to help you learn, practice, and grow.
-              </p>
-
-              {/* Primary + Secondary CTAs */}
-              <div className="mt-7 flex w-full flex-col items-center justify-center gap-3.5 sm:w-auto sm:flex-row lg:justify-start">
-                <Link
-                  to={currentUser ? '/dashboard' : '/register'}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-7 py-3.5 text-sm font-bold text-[#2A0A6D] shadow-[0_14px_34px_-8px_rgba(255,255,255,0.45)] transition-transform duration-150 hover:-translate-y-0.5 hover:bg-purple-50 sm:w-auto whitespace-nowrap"
-                >
-                  Start Learning
-                  <ArrowRight className="h-4 w-4 text-[#7B1FFE]" aria-hidden="true" />
-                </Link>
-
-                <Link
-                  to="/courses"
-                  className="inline-flex w-full items-center justify-center gap-2.5 rounded-full border border-white/25 bg-white/12 px-6 py-3 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/20 sm:w-auto whitespace-nowrap"
-                >
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-[#2A0A6D]">
-                    <Play className="h-3 w-3 fill-[#2A0A6D] ml-0.5" aria-hidden="true" />
-                  </span>
-                  Explore Courses
-                </Link>
-              </div>
-
-              {/* 3-Column Trust Indicator Bar (Matching reference glass strip) */}
-              <div className="mt-8 grid w-full max-w-xl grid-cols-3 divide-x divide-white/15 rounded-2xl border border-white/18 bg-white/10 p-3.5 backdrop-blur-xl sm:p-4">
-                <div className="flex flex-col items-center px-2 text-center">
-                  <Zap className="h-5 w-5 text-purple-200" aria-hidden="true" />
-                  <span className="mt-1.5 text-[11px] font-semibold leading-tight text-white sm:text-xs">
-                    Lifetime Access
-                  </span>
-                </div>
-                <div className="flex flex-col items-center px-2 text-center">
-                  <ShieldCheck className="h-5 w-5 text-purple-200" aria-hidden="true" />
-                  <span className="mt-1.5 text-[11px] font-semibold leading-tight text-white sm:text-xs">
-                    Certificates Provided
-                  </span>
-                </div>
-                <div className="flex flex-col items-center px-2 text-center">
-                  <Headphones className="h-5 w-5 text-purple-200" aria-hidden="true" />
-                  <span className="mt-1.5 text-[11px] font-semibold leading-tight text-white sm:text-xs">
-                    24/7 Support
-                  </span>
-                </div>
               </div>
             </div>
+
+            {/* Floating glossy electric-blue spheres */}
+            <span
+              className="animate-float-c pointer-events-none absolute left-3 top-[38%] h-5 w-5 rounded-full bg-gradient-to-br from-[#93C5FD] via-[#2563EB] to-[#081C66] shadow-[0_8px_18px_rgba(37,99,235,0.55)] sm:left-4 sm:h-6 sm:w-6"
+              aria-hidden="true"
+            />
+            <span
+              className="animate-float-a pointer-events-none absolute right-1 top-[49%] h-6 w-6 rounded-full bg-gradient-to-br from-[#7DD3FC] via-[#1D4ED8] to-[#061857] shadow-[0_8px_20px_rgba(37,99,235,0.6)] sm:right-2 sm:h-7 sm:w-7"
+              aria-hidden="true"
+            />
+            <span
+              className="animate-float-b pointer-events-none absolute right-14 top-2 h-3.5 w-3.5 rounded-full bg-gradient-to-br from-[#BAE6FD] via-[#38BDF8] to-[#1D4ED8] shadow-[0_0_14px_rgba(56,189,248,0.6)] sm:right-16 sm:h-4 sm:w-4"
+              aria-hidden="true"
+            />
+
+            {/* Floating Creative Software Icon Tiles */}
+            <FloatingIcon
+              variant="pr"
+              className="animate-float-a absolute -left-1 top-6 sm:-left-2 sm:top-7"
+            />
+            <FloatingIcon
+              variant="ae"
+              className="animate-float-b absolute -right-1 top-10 sm:-right-2 sm:top-12"
+            />
+            <FloatingIcon
+              variant="youtube"
+              className="animate-float-c absolute bottom-7 left-0 sm:bottom-9 sm:-left-1"
+            />
+            <FloatingIcon
+              variant="clapper"
+              className="animate-float-d absolute bottom-3 right-1 sm:bottom-5 sm:right-0"
+            />
           </div>
+
+          {/* Real Student-Count Badge directly below the central circular visual */}
+          <div className="relative z-20 mt-6 inline-flex items-center gap-2 rounded-full border border-white/65 bg-gradient-to-b from-[#DBEAFE] to-[#BFDBFE] px-5 py-2 text-sm font-bold text-[#06132E] shadow-[0_12px_28px_-6px_rgba(37,99,235,0.58),0_0_20px_rgba(59,130,246,0.28)] sm:mt-7 sm:px-6 sm:py-2.5 sm:text-[15px]">
+            <GraduationCap className="h-4 w-4 text-[#06132E] sm:h-[18px] sm:w-[18px]" aria-hidden="true" />
+            <span className="tabular-nums">{formattedStudents} Students</span>
+          </div>
+
+          {/* Main Headline */}
+          <h1 className="mt-6 max-w-3xl font-display text-[clamp(2.15rem,7.2vw,3.95rem)] font-bold leading-[1.12] tracking-tight text-white sm:mt-7">
+            <span className="block">Learn New Skills,</span>
+            <span className="block">
+              Build a{' '}
+              <span className="relative inline-block bg-gradient-to-r from-[#38BDF8] via-[#2596FF] to-[#1D6BFF] bg-clip-text text-transparent">
+                Better Future
+                <svg
+                  className="pointer-events-none absolute -bottom-1.5 left-0 w-full sm:-bottom-2"
+                  viewBox="0 0 280 14"
+                  fill="none"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M4 11C74 3.5 198 2.5 276 8.5"
+                    stroke="url(#sf-hero-blue-underline)"
+                    strokeWidth="4.5"
+                    strokeLinecap="round"
+                  />
+                  <defs>
+                    <linearGradient
+                      id="sf-hero-blue-underline"
+                      x1="0"
+                      y1="0"
+                      x2="280"
+                      y2="0"
+                      gradientUnits="userSpaceOnUse"
+                    >
+                      <stop stopColor="#0EA5E9" />
+                      <stop offset="0.55" stopColor="#2596FF" />
+                      <stop offset="1" stopColor="#1D6BFF" />
+                    </linearGradient>
+                  </defs>
+                </svg>
+              </span>
+              <span className="text-white">.</span>
+            </span>
+          </h1>
+
+          {/* Short Supporting Description */}
+          <p className="mt-6 max-w-md text-[15px] leading-[1.65] text-[#CBD5E1]/95 sm:mt-7 sm:max-w-xl sm:text-base lg:text-[17px]">
+            Expert-led digital skill courses, flexible self-paced learning, and a supportive creator community built to help you learn, practice, and grow.
+          </p>
         </div>
 
-        {/* Sweeping Organic Wave Transition (Royal Purple -> Lavender-White) */}
+        {/* Smooth Dark Wave Transition (Dark Navy -> #060407 Courses Section) */}
         <div className="relative -mb-px w-full leading-none" aria-hidden="true">
           <svg
-            className="block h-12 w-full sm:h-16 lg:h-24"
+            className="block h-10 w-full sm:h-14 lg:h-20"
             viewBox="0 0 1440 120"
             preserveAspectRatio="none"
           >
             <path
-              d="M0,48 C280,120 560,0 920,62 C1160,104 1320,82 1440,56 L1440,120 L0,120 Z"
-              fill="rgba(225,29,116,0.22)"
+              d="M0,52 C320,118 620,6 980,68 C1190,104 1340,78 1440,56 L1440,120 L0,120 Z"
+              fill="rgba(37,99,235,0.22)"
             />
             <path
-              d="M0,70 C360,12 720,128 1120,62 C1260,38 1360,46 1440,68 L1440,120 L0,120 Z"
+              d="M0,76 C360,18 720,122 1120,64 C1260,42 1360,50 1440,70 L1440,120 L0,120 Z"
               fill="#060407"
             />
           </svg>

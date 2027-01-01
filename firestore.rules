@@ -119,6 +119,17 @@ service cloud.firestore {
         (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
     }
 
+    function matchesStarterCoursePrice(courseId, amountInr) {
+      return (courseId == 'crs-editing-pro' && amountInr == 4000) ||
+        (courseId == 'crs-content-creation' && amountInr == 6000) ||
+        (courseId == 'crs-mentorship' && amountInr == 12000) ||
+        (courseId == 'crs-skills-pro' && amountInr == 1800) ||
+        (courseId == 'crs-marketing-pro' && amountInr == 8000) ||
+        (courseId == 'crs-content-pro' && amountInr == 12000) ||
+        (courseId == 'crs-ai-automation-pro' && amountInr == 24000) ||
+        (courseId == 'crs-business-pro' && amountInr == 40000);
+    }
+
     function isValidOrder(data) {
       return data.keys().hasAll(['id', 'orderNumber', 'userId', 'courseId', 'amountInr', 'status']) &&
         data.id is string && isValidId(data.id) &&
@@ -158,13 +169,25 @@ service cloud.firestore {
 
     function isValidPaymentReferenceDoc(data, refId) {
       return data.keys().hasAll(['ref', 'orderId', 'userId', 'createdAt']) &&
-        data.keys().hasOnly(['ref', 'orderId', 'orderNumber', 'userId', 'createdAt']) &&
+        data.keys().hasOnly(['ref', 'orderId', 'orderNumber', 'userId', 'courseId', 'amountInr', 'status', 'createdAt']) &&
         data.ref == refId &&
         isValidPaymentRef(refId) &&
         data.orderId is string && isValidId(data.orderId) &&
         (!('orderNumber' in data) || (data.orderNumber is string && data.orderNumber.size() <= 40)) &&
         data.userId is string && isValidId(data.userId) &&
+        (!('courseId' in data) || (data.courseId is string && data.courseId.size() <= 128)) &&
+        (!('amountInr' in data) || (data.amountInr is number && data.amountInr >= 0 && data.amountInr <= 10000000)) &&
+        (!('status' in data) || (data.status in ['pending', 'paid', 'rejected', 'failed', 'refunded'])) &&
         data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidPaymentRefLockDoc(data, refId) {
+      return data.keys().hasAll(['ref', 'status', 'updatedAt']) &&
+        data.keys().hasOnly(['ref', 'status', 'updatedAt']) &&
+        data.ref == refId &&
+        isValidPaymentRef(refId) &&
+        data.status in ['pending', 'paid', 'rejected', 'failed', 'refunded'] &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
     }
 
     function isValidPaymentConfig(data) {
@@ -371,6 +394,70 @@ service cloud.firestore {
         data.updatedAt is string && data.updatedAt.size() <= 64;
     }
 
+    function isValidSupportConversation(data, conversationId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'userName', 'userEmail', 'subject', 'status',
+          'lastMessageText', 'lastMessageSender', 'lastMessageAt',
+          'userUnreadCount', 'adminUnreadCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'userName', 'userEmail', 'subject', 'status',
+          'lastMessageText', 'lastMessageSender', 'lastMessageAt',
+          'userUnreadCount', 'adminUnreadCount', 'closedBy', 'closedAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == conversationId &&
+        isValidId(conversationId) &&
+        data.userId is string && isValidId(data.userId) &&
+        data.userName is string && data.userName.size() > 0 && data.userName.size() <= 100 &&
+        data.userEmail is string && data.userEmail.size() > 0 && data.userEmail.size() <= 160 &&
+        data.subject is string && data.subject.size() > 0 && data.subject.size() <= 120 &&
+        data.status in ['open', 'closed'] &&
+        data.lastMessageText is string && data.lastMessageText.size() <= 240 &&
+        data.lastMessageSender in ['user', 'admin'] &&
+        data.lastMessageAt is string && data.lastMessageAt.size() <= 64 &&
+        data.userUnreadCount is number && data.userUnreadCount >= 0 && data.userUnreadCount <= 10000 &&
+        data.adminUnreadCount is number && data.adminUnreadCount >= 0 && data.adminUnreadCount <= 10000 &&
+        (!('closedBy' in data) || (data.closedBy is string && data.closedBy.size() <= 160)) &&
+        (!('closedAt' in data) || (data.closedAt is string && data.closedAt.size() <= 64)) &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidSupportMessage(data, conversationId, messageId) {
+      return data.keys().hasAll([
+          'id', 'conversationId', 'senderId', 'senderRole', 'senderName',
+          'text', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'conversationId', 'senderId', 'senderRole', 'senderName',
+          'text', 'status', 'createdAt', 'readAt'
+        ]) &&
+        data.id == messageId &&
+        isValidId(messageId) &&
+        data.conversationId == conversationId &&
+        isValidId(conversationId) &&
+        data.senderId is string && isValidId(data.senderId) &&
+        data.senderRole in ['user', 'admin'] &&
+        data.senderName is string && data.senderName.size() > 0 && data.senderName.size() <= 100 &&
+        data.text is string && data.text.size() > 0 && data.text.size() <= 2000 &&
+        data.status in ['sent', 'delivered', 'read'] &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        (!('readAt' in data) || (data.readAt is string && data.readAt.size() <= 64));
+    }
+
+    function isSupportConversationOwner(conversationId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/supportConversations/$(conversationId)) &&
+        get(/databases/$(database)/documents/supportConversations/$(conversationId)).data.userId == request.auth.uid;
+    }
+
+    function isSupportConversationOwnerAfter(conversationId) {
+      return isSignedIn() &&
+        existsAfter(/databases/$(database)/documents/supportConversations/$(conversationId)) &&
+        getAfter(/databases/$(database)/documents/supportConversations/$(conversationId)).data.userId == request.auth.uid;
+    }
+
     // ---- Locked legacy admins collection ----
     match /admins/{adminId} {
       allow read, write: if false;
@@ -378,7 +465,7 @@ service cloud.firestore {
 
     // ---- Public Courses Catalog ----
     match /courses/{courseId} {
-      allow get: if isValidId(courseId) && (existing().published == true || isAdmin());
+      allow get: if isValidId(courseId) && (resource == null || existing().published == true || isAdmin());
       allow list: if resource.data.published == true || isAdmin();
       allow create: if isAdmin() && isValidId(courseId) && isValidCourse(incoming());
       allow update: if isAdmin() && isValidId(courseId) && isValidCourse(incoming());
@@ -439,8 +526,13 @@ service cloud.firestore {
               && getAfter(/databases/$(database)/documents/paymentReferences/$(incoming().utrNumber)).data.orderId == orderId
               && getAfter(/databases/$(database)/documents/paymentReferences/$(incoming().utrNumber)).data.userId == request.auth.uid)
           )
-          && exists(/databases/$(database)/documents/courses/$(incoming().courseId))
-          && incoming().amountInr == get(/databases/$(database)/documents/courses/$(incoming().courseId)).data.priceInr)
+          && (
+            (exists(/databases/$(database)/documents/courses/$(incoming().courseId))
+              && get(/databases/$(database)/documents/courses/$(incoming().courseId)).data.published == true
+              && incoming().amountInr == get(/databases/$(database)/documents/courses/$(incoming().courseId)).data.priceInr)
+            || (!exists(/databases/$(database)/documents/courses/$(incoming().courseId))
+              && matchesStarterCoursePrice(incoming().courseId, incoming().amountInr))
+          ))
       );
       allow update: if isAdmin() && isValidId(orderId) && isValidOrder(incoming());
       allow delete: if isAdmin() && isValidId(orderId);
@@ -455,12 +547,33 @@ service cloud.firestore {
           isAdmin() ||
           (isSignedIn()
             && incoming().userId == request.auth.uid
+            && (!('status' in incoming()) || incoming().status == 'pending')
             && existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId))
             && getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.userId == request.auth.uid
             && getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.status == 'pending'
-            && getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.utrNumber == refId)
+            && getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.utrNumber == refId
+            && (!('courseId' in incoming()) || incoming().courseId == getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.courseId)
+            && (!('amountInr' in incoming()) || incoming().amountInr == getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.amountInr))
         );
-      allow update: if false;
+      allow update: if isAdmin() && isValidPaymentRef(refId) && isValidPaymentReferenceDoc(incoming(), refId);
+      allow delete: if isAdmin() && isValidPaymentRef(refId);
+    }
+
+    // ---- Zero-PII Payment Reference Status Projection (get only for signed-in users, no listing/enumeration) ----
+    match /paymentRefLocks/{refId} {
+      allow get: if isSignedIn() && isValidPaymentRef(refId);
+      allow list: if false;
+      allow create: if isValidPaymentRef(refId)
+        && isValidPaymentRefLockDoc(incoming(), refId)
+        && (
+          isAdmin() ||
+          (isSignedIn()
+            && incoming().status == 'pending'
+            && !exists(/databases/$(database)/documents/paymentReferences/$(refId))
+            && existsAfter(/databases/$(database)/documents/paymentReferences/$(refId))
+            && getAfter(/databases/$(database)/documents/paymentReferences/$(refId)).data.userId == request.auth.uid)
+        );
+      allow update: if isAdmin() && isValidPaymentRef(refId) && isValidPaymentRefLockDoc(incoming(), refId);
       allow delete: if isAdmin() && isValidPaymentRef(refId);
     }
 
@@ -598,6 +711,69 @@ service cloud.firestore {
       allow get: if isAdmin() && isValidId(messageId);
       allow list: if isAdmin();
       allow update, delete: if isAdmin() && isValidId(messageId);
+    }
+
+    // ---- Two-Way Support Conversations (strictly isolated to owner & verified Google admins) ----
+    match /supportConversations/{conversationId} {
+      allow get: if isValidId(conversationId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(conversationId) && isValidSupportConversation(incoming(), conversationId)
+        && isSignedIn()
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().lastMessageSender == 'user'
+        && incoming().userUnreadCount == 0
+        && incoming().adminUnreadCount <= 1;
+      allow update: if isValidId(conversationId) && isValidSupportConversation(incoming(), conversationId) && (
+        isAdmin() ||
+        (isSignedIn()
+          && existing().userId == request.auth.uid
+          && incoming().userId == existing().userId
+          && incoming().userEmail == existing().userEmail
+          && incoming().status == existing().status
+          && !incoming().diff(existing()).affectedKeys().hasAny(['closedBy', 'closedAt', 'subject', 'createdAt'])
+          && (
+            (incoming().diff(existing()).affectedKeys().hasOnly(['userUnreadCount', 'updatedAt'])
+              && incoming().userUnreadCount == 0)
+            || (existing().status == 'open'
+              && incoming().lastMessageSender == 'user'
+              && incoming().adminUnreadCount == existing().adminUnreadCount + 1
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'lastMessageText', 'lastMessageSender', 'lastMessageAt',
+                'adminUnreadCount', 'userUnreadCount', 'updatedAt'
+              ]))
+          ))
+      );
+      allow delete: if isAdmin() && isValidId(conversationId);
+
+      match /messages/{messageId} {
+        allow get, list: if isValidId(conversationId) && (isAdmin() || isSupportConversationOwner(conversationId));
+        allow create: if isValidId(conversationId) && isValidId(messageId)
+          && isValidSupportMessage(incoming(), conversationId, messageId)
+          && isSignedIn()
+          && incoming().senderId == request.auth.uid
+          && (
+            (isAdmin() && incoming().senderRole == 'admin')
+            || (isSupportConversationOwnerAfter(conversationId)
+              && getAfter(/databases/$(database)/documents/supportConversations/$(conversationId)).data.status == 'open'
+              && incoming().senderRole == 'user'
+              && incoming().status in ['sent', 'delivered'])
+          );
+        allow update: if isValidId(conversationId) && isValidId(messageId)
+          && isValidSupportMessage(incoming(), conversationId, messageId)
+          && (
+            isAdmin() ||
+            (isSupportConversationOwner(conversationId)
+              && existing().senderRole == 'admin'
+              && incoming().senderId == existing().senderId
+              && incoming().senderRole == existing().senderRole
+              && incoming().text == existing().text
+              && incoming().createdAt == existing().createdAt
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'readAt'])
+              && incoming().status == 'read')
+          );
+        allow delete: if isAdmin() && isValidId(conversationId) && isValidId(messageId);
+      }
     }
 
     // ---- Platform Settings & Centralized Payment Config ----

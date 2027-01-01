@@ -39,6 +39,188 @@ const processedWebhookEvents = new Set<string>();
 // Cached Google public X.509 certificates for cryptographic Firebase ID token verification
 let cachedFirebaseCerts: { certs: Record<string, string>; expiresAt: number } | null = null;
 
+function getFirebaseDatabaseId(): string {
+  const fromEnv = (process.env.FIREBASE_DATABASE_ID || process.env.VITE_FIREBASE_DATABASE_ID || '').trim();
+  if (fromEnv) return fromEnv;
+  try {
+    const configPath = path.resolve(__dirname, 'firebase-applet-config.json');
+    if (fs.existsSync(configPath)) {
+      const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8')) as { firestoreDatabaseId?: string };
+      if (typeof parsed.firestoreDatabaseId === 'string' && parsed.firestoreDatabaseId.trim()) {
+        return parsed.firestoreDatabaseId.trim();
+      }
+    }
+  } catch {
+    // ignore read error
+  }
+  return '(default)';
+}
+
+function maskRef(ref: string): string {
+  const clean = (ref || '').trim();
+  if (!clean) return 'none';
+  if (clean.length <= 4) return '****';
+  return `****${clean.slice(-4)}`;
+}
+
+function logPaymentEvent(
+  level: 'info' | 'warn' | 'error',
+  event: string,
+  details: Record<string, unknown> = {}
+): void {
+  const entry = {
+    ts: new Date().toISOString(),
+    scope: 'payment_verification',
+    level,
+    event,
+    ...details,
+  };
+  const line = JSON.stringify(entry);
+  if (level === 'error') {
+    console.error(line);
+  } else if (level === 'warn') {
+    console.warn(line);
+  } else {
+    console.log(line);
+  }
+}
+
+interface FirestoreFieldValue {
+  stringValue?: string;
+  integerValue?: string;
+  doubleValue?: number;
+  booleanValue?: boolean;
+  nullValue?: null;
+}
+
+function parseFirestoreNumber(field?: FirestoreFieldValue): number | null {
+  if (!field) return null;
+  if (typeof field.doubleValue === 'number' && Number.isFinite(field.doubleValue)) {
+    return field.doubleValue;
+  }
+  if (typeof field.integerValue === 'string') {
+    const n = Number(field.integerValue);
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
+}
+
+const PLACEHOLDER_UTR_PATTERN =
+  /^(TEST|DUMMY|FAKE|SAMPLE|DEMO|NONE|NULL|NA|UNKNOWN|PENDING|EXAMPLE|TRANSACTION|UTRNUMBER|PAYMENTID|ABCDEF|QWERTY)[0-9]*$/;
+const SEQUENTIAL_ASC = '01234567890123456789';
+const SEQUENTIAL_DESC = '98765432109876543210';
+
+// Canonical INR prices for built-in storefront starter courses (used only when doc is not yet seeded in Firestore)
+const STARTER_COURSE_PRICES_INR: Record<string, number> = {
+  'crs-editing-pro': 4000,
+  'crs-content-creation': 6000,
+  'crs-mentorship': 12000,
+  'crs-skills-pro': 1800,
+  'crs-marketing-pro': 8000,
+  'crs-content-pro': 12000,
+  'crs-ai-automation-pro': 24000,
+  'crs-business-pro': 40000,
+};
+
+function validateServerUtr(raw: string): { valid: boolean; normalized: string; error?: string } {
+  const trimmed = raw.trim().toUpperCase();
+  if (!trimmed) {
+    return { valid: false, normalized: '', error: 'Please enter your Transaction ID / UTR number.' };
+  }
+  if (/[^A-Z0-9\s-]/.test(trimmed)) {
+    return {
+      valid: false,
+      normalized: '',
+      error:
+        'Invalid UTR format. Enter only letters and numbers (no symbols like :, @, #, or text labels like "UTR:").',
+    };
+  }
+  const normalized = trimmed.replace(/[\s-]+/g, '');
+  if (normalized.length < 6) {
+    return {
+      valid: false,
+      normalized,
+      error: 'Transaction ID / UTR is too short. Enter at least 6 characters (typically a 12-digit UPI UTR).',
+    };
+  }
+  if (normalized.length > 40) {
+    return {
+      valid: false,
+      normalized,
+      error: 'Transaction ID / UTR must be 40 characters or fewer.',
+    };
+  }
+  if (!/\d/.test(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      error: 'Invalid UTR format. A genuine Transaction ID / UTR must contain digits.',
+    };
+  }
+  if (/^([A-Z0-9])\1+$/.test(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      error: 'This does not look like a valid UTR. Repeated identical characters are not accepted.',
+    };
+  }
+  if (
+    /^\d+$/.test(normalized) &&
+    normalized.length >= 6 &&
+    (SEQUENTIAL_ASC.includes(normalized) || SEQUENTIAL_DESC.includes(normalized))
+  ) {
+    return {
+      valid: false,
+      normalized,
+      error: 'This does not look like a valid UTR. Please enter the real Transaction ID from your UPI app.',
+    };
+  }
+  if (PLACEHOLDER_UTR_PATTERN.test(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      error: 'Please enter your actual payment Transaction ID / UTR instead of placeholder text.',
+    };
+  }
+  return { valid: true, normalized };
+}
+
+async function fetchFirestoreDocument(
+  collectionName: string,
+  docId: string,
+  bearerToken: string
+): Promise<{ status: number; data: Record<string, FirestoreFieldValue> | null }> {
+  const projectId = getFirebaseProjectId();
+  const databaseId = getFirebaseDatabaseId();
+  if (!projectId) {
+    throw new Error('Firebase project ID is not configured on the server.');
+  }
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const resp = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Authorization: bearerToken,
+        Accept: 'application/json',
+      },
+      signal: controller.signal,
+    });
+    if (resp.status === 404) {
+      return { status: 404, data: null };
+    }
+    if (!resp.ok) {
+      return { status: resp.status, data: null };
+    }
+    const json = (await resp.json().catch(() => ({}))) as { fields?: Record<string, FirestoreFieldValue> };
+    return { status: 200, data: json.fields || null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function getFirebaseProjectId(): string {
   const fromEnv = (process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '').trim();
   if (fromEnv) return fromEnv;
@@ -281,6 +463,378 @@ async function startServer() {
       message: env.configured
         ? 'Automatic gateway credentials detected on server.'
         : 'Automatic gateway credentials are not yet set on the server. Add RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, and RAZORPAY_WEBHOOK_SECRET in server environment variables.',
+    });
+  });
+
+  // 1a. Pre-submission UTR validation, duplicate lock check, and live course amount match
+  app.post('/api/payments/verify-utr', async (req: Request, res: Response) => {
+    const startedAt = Date.now();
+    const authHeader = req.get('authorization') || '';
+    const verifiedUser = await verifyFirebaseBearerToken(authHeader);
+    if (!verifiedUser) {
+      logPaymentEvent('warn', 'utr_verify_auth_failed', {
+        reason: 'missing_or_invalid_bearer_token',
+        durationMs: Date.now() - startedAt,
+      });
+      res.status(401).json({
+        valid: false,
+        code: 'AUTH_REQUIRED',
+        message: 'Your sign-in session expired or is missing. Please sign in again before submitting your UTR.',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      utrNumber?: unknown;
+      courseId?: unknown;
+      amountInr?: unknown;
+    };
+
+    const rawUtr = typeof body.utrNumber === 'string' ? body.utrNumber : '';
+    const courseId = typeof body.courseId === 'string' ? body.courseId.trim() : '';
+    const submittedAmountInr = Number(body.amountInr);
+
+    const utrCheck = validateServerUtr(rawUtr);
+    if (!utrCheck.valid) {
+      logPaymentEvent('warn', 'utr_verify_invalid_format', {
+        userId: verifiedUser.uid,
+        courseId,
+        refMasked: maskRef(rawUtr),
+        code: 'INVALID_UTR',
+        reason: utrCheck.error,
+        durationMs: Date.now() - startedAt,
+      });
+      res.status(400).json({
+        valid: false,
+        code: 'INVALID_UTR',
+        normalizedUtr: utrCheck.normalized,
+        message: utrCheck.error || 'Please enter a valid Transaction ID / UTR number.',
+      });
+      return;
+    }
+
+    if (!courseId || !/^[a-zA-Z0-9_-]{1,128}$/.test(courseId)) {
+      logPaymentEvent('warn', 'utr_verify_bad_course_id', {
+        userId: verifiedUser.uid,
+        courseId,
+        refMasked: maskRef(utrCheck.normalized),
+        code: 'COURSE_UNAVAILABLE',
+        durationMs: Date.now() - startedAt,
+      });
+      res.status(400).json({
+        valid: false,
+        code: 'COURSE_UNAVAILABLE',
+        message: 'Selected course reference is invalid. Please refresh the page and try again.',
+      });
+      return;
+    }
+
+    if (!Number.isFinite(submittedAmountInr) || submittedAmountInr <= 0 || submittedAmountInr > 10000000) {
+      logPaymentEvent('warn', 'utr_verify_bad_amount', {
+        userId: verifiedUser.uid,
+        courseId,
+        refMasked: maskRef(utrCheck.normalized),
+        submittedAmountInr: Number.isFinite(submittedAmountInr) ? submittedAmountInr : null,
+        code: 'AMOUNT_MISMATCH',
+        durationMs: Date.now() - startedAt,
+      });
+      res.status(400).json({
+        valid: false,
+        code: 'AMOUNT_MISMATCH',
+        message: 'Payment amount is invalid. Please refresh the course page and try again.',
+      });
+      return;
+    }
+
+    try {
+      const [courseRes, lockRes] = await Promise.all([
+        fetchFirestoreDocument('courses', courseId, authHeader),
+        fetchFirestoreDocument('paymentRefLocks', utrCheck.normalized, authHeader),
+      ]);
+
+      let livePriceInr: number | null = null;
+      let priceSource: 'firestore' | 'starter_catalog' = 'firestore';
+
+      if (courseRes.status === 404) {
+        const starterPrice = Object.prototype.hasOwnProperty.call(STARTER_COURSE_PRICES_INR, courseId)
+          ? STARTER_COURSE_PRICES_INR[courseId]
+          : null;
+        if (starterPrice === null) {
+          logPaymentEvent('warn', 'utr_verify_course_missing', {
+            userId: verifiedUser.uid,
+            courseId,
+            refMasked: maskRef(utrCheck.normalized),
+            code: 'COURSE_UNAVAILABLE',
+            durationMs: Date.now() - startedAt,
+          });
+          res.status(404).json({
+            valid: false,
+            code: 'COURSE_UNAVAILABLE',
+            message: 'This course could not be found in the live catalog. Please refresh the page or contact support.',
+          });
+          return;
+        }
+        livePriceInr = starterPrice;
+        priceSource = 'starter_catalog';
+      } else if (courseRes.status === 403) {
+        // With resource == null allowed in rules, 403 means the course document exists and is unpublished (or access denied).
+        logPaymentEvent('warn', 'utr_verify_course_access_denied', {
+          userId: verifiedUser.uid,
+          courseId,
+          refMasked: maskRef(utrCheck.normalized),
+          httpStatus: courseRes.status,
+          code: 'COURSE_UNAVAILABLE',
+          durationMs: Date.now() - startedAt,
+        });
+        res.status(409).json({
+          valid: false,
+          code: 'COURSE_UNAVAILABLE',
+          message: 'This course is currently unavailable for new enrollments. Please contact support if you already paid.',
+        });
+        return;
+      } else if (courseRes.status !== 200 || !courseRes.data) {
+        logPaymentEvent('error', 'utr_verify_course_fetch_failed', {
+          userId: verifiedUser.uid,
+          courseId,
+          refMasked: maskRef(utrCheck.normalized),
+          httpStatus: courseRes.status,
+          code: 'API_FAILURE',
+          durationMs: Date.now() - startedAt,
+        });
+        res.status(502).json({
+          valid: false,
+          code: 'API_FAILURE',
+          message:
+            'Could not verify live course pricing right now due to a verification service error. Your payment has NOT been rejected — please wait a moment and try again.',
+        });
+        return;
+      } else {
+        const published = courseRes.data.published?.booleanValue;
+        livePriceInr = parseFirestoreNumber(courseRes.data.priceInr);
+        if (published === false && !isVerifiedAdminEmail(verifiedUser.email)) {
+          logPaymentEvent('warn', 'utr_verify_course_unpublished', {
+            userId: verifiedUser.uid,
+            courseId,
+            refMasked: maskRef(utrCheck.normalized),
+            code: 'COURSE_UNAVAILABLE',
+            durationMs: Date.now() - startedAt,
+          });
+          res.status(409).json({
+            valid: false,
+            code: 'COURSE_UNAVAILABLE',
+            message: 'This course is currently unavailable for new enrollments. Please contact support if you already paid.',
+          });
+          return;
+        }
+      }
+
+      if (livePriceInr === null || Math.abs(submittedAmountInr - livePriceInr) >= 0.01) {
+        logPaymentEvent('warn', 'utr_verify_amount_mismatch', {
+          userId: verifiedUser.uid,
+          courseId,
+          refMasked: maskRef(utrCheck.normalized),
+          submittedAmountInr,
+          expectedAmountInr: livePriceInr,
+          priceSource,
+          code: 'AMOUNT_MISMATCH',
+          durationMs: Date.now() - startedAt,
+        });
+        res.status(409).json({
+          valid: false,
+          code: 'AMOUNT_MISMATCH',
+          expectedAmountInr: livePriceInr ?? undefined,
+          message:
+            livePriceInr !== null
+              ? `Course price mismatch: checkout shows ₹${submittedAmountInr.toLocaleString('en-IN')}, while the live course price is ₹${livePriceInr.toLocaleString('en-IN')}. Please refresh the page and try again (or contact support if you already paid).`
+              : 'Could not confirm the exact course price. Please refresh the page and try again.',
+        });
+        return;
+      }
+
+      if (lockRes.status === 200 && lockRes.data) {
+        const lockStatus = lockRes.data.status?.stringValue || 'pending';
+        if (lockStatus === 'pending') {
+          logPaymentEvent('info', 'utr_verify_already_pending', {
+            userId: verifiedUser.uid,
+            courseId,
+            refMasked: maskRef(utrCheck.normalized),
+            lockStatus,
+            code: 'PENDING_VERIFICATION',
+            durationMs: Date.now() - startedAt,
+          });
+          res.status(409).json({
+            valid: false,
+            code: 'PENDING_VERIFICATION',
+            status: 'pending',
+            normalizedUtr: utrCheck.normalized,
+            message:
+              'This UTR / Transaction ID has already been submitted and is currently pending admin verification. Please do not submit it again.',
+          });
+          return;
+        }
+        if (lockStatus === 'rejected' || lockStatus === 'failed') {
+          logPaymentEvent('info', 'utr_verify_previously_rejected', {
+            userId: verifiedUser.uid,
+            courseId,
+            refMasked: maskRef(utrCheck.normalized),
+            lockStatus,
+            code: 'REJECTED_UTR',
+            durationMs: Date.now() - startedAt,
+          });
+          res.status(409).json({
+            valid: false,
+            code: 'REJECTED_UTR',
+            status: lockStatus,
+            normalizedUtr: utrCheck.normalized,
+            message:
+              'This UTR / Transaction ID was previously reviewed and rejected. Please double-check your payment receipt or contact support for assistance.',
+          });
+          return;
+        }
+        logPaymentEvent('warn', 'utr_verify_duplicate_used', {
+          userId: verifiedUser.uid,
+          courseId,
+          refMasked: maskRef(utrCheck.normalized),
+          lockStatus,
+          code: 'DUPLICATE_UTR',
+          durationMs: Date.now() - startedAt,
+        });
+        res.status(409).json({
+          valid: false,
+          code: 'DUPLICATE_UTR',
+          status: lockStatus,
+          normalizedUtr: utrCheck.normalized,
+          message:
+            'This UTR / Transaction ID has already been used for another order and cannot be submitted again. If you believe this is a mistake, contact support with your receipt.',
+        });
+        return;
+      }
+
+      if (lockRes.status !== 404 && lockRes.status !== 403) {
+        logPaymentEvent('error', 'utr_verify_lock_lookup_failed', {
+          userId: verifiedUser.uid,
+          courseId,
+          refMasked: maskRef(utrCheck.normalized),
+          httpStatus: lockRes.status,
+          code: 'API_FAILURE',
+          durationMs: Date.now() - startedAt,
+        });
+        res.status(502).json({
+          valid: false,
+          code: 'API_FAILURE',
+          message:
+            'Our UTR verification service is temporarily unavailable. Your payment has NOT been rejected — please try again shortly.',
+        });
+        return;
+      }
+
+      // Note: HTTP 403 on paymentRefLocks may happen before updated rules are deployed; do not falsely reject genuine payments.
+      logPaymentEvent('info', 'utr_verify_ready_for_submission', {
+        userId: verifiedUser.uid,
+        courseId,
+        refMasked: maskRef(utrCheck.normalized),
+        amountInr: livePriceInr,
+        lockLookupStatus: lockRes.status,
+        code: 'VALID',
+        durationMs: Date.now() - startedAt,
+      });
+
+      res.json({
+        valid: true,
+        code: 'VALID',
+        status: 'ready_for_manual_review',
+        normalizedUtr: utrCheck.normalized,
+        expectedAmountInr: livePriceInr,
+        message: 'UTR format and course amount match. Submitting for manual admin verification.',
+      });
+    } catch (err) {
+      logPaymentEvent('error', 'utr_verify_exception', {
+        userId: verifiedUser.uid,
+        courseId,
+        refMasked: maskRef(utrCheck.normalized),
+        code: 'API_FAILURE',
+        reason: err instanceof Error ? err.message : 'unknown_error',
+        durationMs: Date.now() - startedAt,
+      });
+      res.status(502).json({
+        valid: false,
+        code: 'API_FAILURE',
+        message:
+          'Unable to reach the verification service right now. Your payment has NOT been rejected — please check your connection and try again.',
+      });
+    }
+  });
+
+  // 1a-ii. Client-reported payment submission diagnostics (authenticated, masked UTR only)
+  app.post('/api/payments/log-verification-event', async (req: Request, res: Response) => {
+    const verifiedUser = await verifyFirebaseBearerToken(req.get('authorization') || '');
+    if (!verifiedUser) {
+      res.status(401).json({ ok: false });
+      return;
+    }
+    const body = (req.body || {}) as {
+      stage?: unknown;
+      code?: unknown;
+      courseId?: unknown;
+      orderId?: unknown;
+      utrSuffix?: unknown;
+      amountInr?: unknown;
+      expectedAmountInr?: unknown;
+      reason?: unknown;
+    };
+    const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+
+    logPaymentEvent('warn', 'client_payment_submission_event', {
+      userId: verifiedUser.uid,
+      stage: str(body.stage, 60) || 'unknown',
+      code: str(body.code, 40) || 'UNKNOWN',
+      courseId: str(body.courseId, 128),
+      orderId: str(body.orderId, 128),
+      refMasked: maskRef(str(body.utrSuffix, 16)),
+      amountInr: num(body.amountInr),
+      expectedAmountInr: num(body.expectedAmountInr),
+      reason: str(body.reason, 240),
+    });
+    res.json({ ok: true });
+  });
+
+  // 1a-iii. Server-side admin authorization verification for two-way Support Messages
+  app.get('/api/support/admin-auth', async (req: Request, res: Response) => {
+    const verifiedUser = await verifyFirebaseBearerToken(req.get('authorization') || '');
+    if (!verifiedUser) {
+      logPaymentEvent('warn', 'support_admin_auth_missing_token', {
+        scope: 'support_auth',
+        code: 'AUTH_REQUIRED',
+      });
+      res.status(401).json({
+        authorized: false,
+        code: 'AUTH_REQUIRED',
+        error: 'Authentication required. Please sign in with an authorized administrator account.',
+      });
+      return;
+    }
+    if (!isVerifiedAdminEmail(verifiedUser.email)) {
+      logPaymentEvent('warn', 'support_admin_auth_denied', {
+        scope: 'support_auth',
+        userId: verifiedUser.uid,
+        code: 'FORBIDDEN',
+      });
+      res.status(403).json({
+        authorized: false,
+        code: 'FORBIDDEN',
+        error: 'Admin authorization required to reply to or manage support conversations.',
+      });
+      return;
+    }
+    logPaymentEvent('info', 'support_admin_auth_ok', {
+      scope: 'support_auth',
+      userId: verifiedUser.uid,
+    });
+    res.json({
+      authorized: true,
+      uid: verifiedUser.uid,
+      role: 'admin',
     });
   });
 
@@ -577,13 +1131,29 @@ async function startServer() {
       };
 
       if (!rzpRes.ok || !rzpData.id) {
+        logPaymentEvent('error', 'gateway_create_order_rejected', {
+          orderId,
+          courseId,
+          amountInr,
+          httpStatus: rzpRes.status,
+          code: 'GATEWAY_ERROR',
+          reason: rzpData.error?.description || 'order_creation_rejected',
+        });
         res.status(502).json({
+          code: 'API_FAILURE',
           error:
             rzpData.error?.description ||
             'Payment gateway rejected order creation. Verify server credentials and gateway mode.',
         });
         return;
       }
+
+      logPaymentEvent('info', 'gateway_create_order_ok', {
+        orderId,
+        courseId,
+        amountInr,
+        gatewayOrderId: rzpData.id,
+      });
 
       res.json({
         gatewayOrderId: rzpData.id,
@@ -592,8 +1162,18 @@ async function startServer() {
         keyId: env.keyId,
         provider: 'razorpay',
       });
-    } catch {
-      res.status(502).json({ error: 'Unable to reach the payment gateway right now. Please try again.' });
+    } catch (err) {
+      logPaymentEvent('error', 'gateway_create_order_exception', {
+        orderId,
+        courseId,
+        amountInr,
+        code: 'API_FAILURE',
+        reason: err instanceof Error ? err.message : 'network_error',
+      });
+      res.status(502).json({
+        code: 'API_FAILURE',
+        error: 'Unable to reach the payment gateway right now. Please try again.',
+      });
     }
   });
 
@@ -601,7 +1181,11 @@ async function startServer() {
   app.post('/api/payments/verify-signature', (req: Request, res: Response) => {
     const env = getGatewayEnv();
     if (!env.configured) {
+      logPaymentEvent('warn', 'gateway_verify_signature_not_configured', {
+        code: 'API_NOT_CONFIGURED',
+      });
       res.status(503).json({
+        code: 'API_NOT_CONFIGURED',
         error: 'Payment gateway secret is not configured on the server.',
       });
       return;
@@ -614,12 +1198,17 @@ async function startServer() {
       gatewaySignature?: unknown;
     };
 
+    const orderId = typeof body.orderId === 'string' ? body.orderId.trim().slice(0, 128) : '';
     const gatewayOrderId = typeof body.gatewayOrderId === 'string' ? body.gatewayOrderId.trim() : '';
     const gatewayPaymentId = typeof body.gatewayPaymentId === 'string' ? body.gatewayPaymentId.trim() : '';
     const gatewaySignature = typeof body.gatewaySignature === 'string' ? body.gatewaySignature.trim() : '';
 
     if (!gatewayOrderId || !gatewayPaymentId || !gatewaySignature) {
-      res.status(400).json({ error: 'Missing gateway signature parameters.' });
+      logPaymentEvent('warn', 'gateway_verify_signature_missing_params', {
+        orderId,
+        code: 'MISSING_PARAMS',
+      });
+      res.status(400).json({ code: 'MISSING_PARAMS', error: 'Missing gateway signature parameters.' });
       return;
     }
 
@@ -629,12 +1218,25 @@ async function startServer() {
       .digest('hex');
 
     if (!safeCompareHex(expected, gatewaySignature)) {
+      logPaymentEvent('warn', 'gateway_verify_signature_invalid', {
+        orderId,
+        gatewayOrderId,
+        refMasked: maskRef(gatewayPaymentId),
+        code: 'INVALID_SIGNATURE',
+      });
       res.status(400).json({
         verified: false,
+        code: 'INVALID_SIGNATURE',
         error: 'Payment signature verification failed. Do not treat this payment as confirmed.',
       });
       return;
     }
+
+    logPaymentEvent('info', 'gateway_verify_signature_ok', {
+      orderId,
+      gatewayOrderId,
+      refMasked: maskRef(gatewayPaymentId),
+    });
 
     res.json({
       verified: true,
@@ -649,7 +1251,9 @@ async function startServer() {
   app.post('/api/payments/webhook', (req: RawBodyRequest, res: Response) => {
     const env = getGatewayEnv();
     if (!env.webhookConfigured) {
+      logPaymentEvent('warn', 'gateway_webhook_not_configured', { code: 'API_NOT_CONFIGURED' });
       res.status(503).json({
+        code: 'API_NOT_CONFIGURED',
         error: 'Webhook secret is not configured on the server (set RAZORPAY_WEBHOOK_SECRET).',
       });
       return;
@@ -658,18 +1262,21 @@ async function startServer() {
     const signature = req.get('x-razorpay-signature') || '';
     const rawBody = req.rawBody;
     if (!signature || !rawBody || rawBody.length === 0) {
-      res.status(400).json({ error: 'Missing webhook signature or payload.' });
+      logPaymentEvent('warn', 'gateway_webhook_missing_signature', { code: 'MISSING_PARAMS' });
+      res.status(400).json({ code: 'MISSING_PARAMS', error: 'Missing webhook signature or payload.' });
       return;
     }
 
     const expected = crypto.createHmac('sha256', env.webhookSecret).update(rawBody).digest('hex');
     if (!safeCompareHex(expected, signature)) {
-      res.status(401).json({ error: 'Invalid webhook signature.' });
+      logPaymentEvent('warn', 'gateway_webhook_invalid_signature', { code: 'INVALID_SIGNATURE' });
+      res.status(401).json({ code: 'INVALID_SIGNATURE', error: 'Invalid webhook signature.' });
       return;
     }
 
     const eventId = req.get('x-razorpay-event-id') || crypto.createHash('sha256').update(rawBody).digest('hex');
     if (processedWebhookEvents.has(eventId)) {
+      logPaymentEvent('info', 'gateway_webhook_duplicate_ignored', { eventIdMasked: maskRef(eventId) });
       res.json({ status: 'duplicate_ignored' });
       return;
     }
@@ -679,7 +1286,8 @@ async function startServer() {
       const parsed = JSON.parse(rawBody.toString('utf8')) as { event?: string };
       if (typeof parsed.event === 'string') eventType = parsed.event;
     } catch {
-      res.status(400).json({ error: 'Malformed webhook JSON payload.' });
+      logPaymentEvent('warn', 'gateway_webhook_malformed_json', { code: 'MALFORMED_PAYLOAD' });
+      res.status(400).json({ code: 'MALFORMED_PAYLOAD', error: 'Malformed webhook JSON payload.' });
       return;
     }
 
@@ -688,6 +1296,12 @@ async function startServer() {
       const first = processedWebhookEvents.values().next().value;
       if (typeof first === 'string') processedWebhookEvents.delete(first);
     }
+
+    logPaymentEvent('info', 'gateway_webhook_verified', {
+      eventType,
+      eventIdMasked: maskRef(eventId),
+      firestoreAdminConfigured: env.firestoreAdminConfigured,
+    });
 
     res.json({
       status: 'verified',

@@ -196,33 +196,33 @@ export const UserDashboardPage: React.FC = () => {
         className="pointer-events-none absolute left-1/2 top-[34rem] h-72 w-72 -translate-x-1/2 rounded-full bg-purple-600/[0.1] blur-[130px]"
       />
 
-      <div className="relative z-10 mx-auto max-w-6xl px-4 pt-6 sm:px-6 sm:pt-9">
+      <div className="relative z-10 mx-auto max-w-6xl px-3.5 pt-3 sm:px-6 sm:pt-5">
         {/* Learning Dashboard Header */}
-        <section className="relative overflow-hidden rounded-3xl border border-cyan-400/15 bg-gradient-to-br from-[#0D1729]/95 via-[#0A111F]/95 to-[#110D28]/95 p-5 shadow-[0_20px_54px_rgba(0,0,0,0.48)] sm:p-7">
+        <section className="relative overflow-hidden rounded-2xl border border-cyan-400/15 bg-gradient-to-br from-[#0D1729]/95 via-[#0A111F]/95 to-[#110D28]/95 px-4 py-3.5 shadow-[0_16px_42px_rgba(0,0,0,0.46)] sm:rounded-3xl sm:px-6 sm:py-4.5">
           <div
             aria-hidden="true"
             className="absolute inset-x-0 top-0 h-[2px] w-full bg-gradient-to-r from-cyan-400 via-blue-500 to-purple-500"
           />
-          <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/25 bg-cyan-500/12 px-3 py-1 text-[11px] font-semibold text-cyan-200">
-                <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
+          <div className="flex flex-row items-center justify-between gap-3 sm:gap-4">
+            <div className="min-w-0 flex-1">
+              <span className="inline-flex items-center gap-1 rounded-full border border-cyan-400/25 bg-cyan-500/12 px-2.5 py-0.5 text-[10px] font-semibold text-cyan-200 sm:gap-1.5 sm:text-[11px]">
+                <GraduationCap className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                 My Course Packages
               </span>
-              <h1 className="mt-3 font-display text-2xl font-bold tracking-tight text-white sm:text-4xl">
+              <h1 className="mt-1.5 font-display text-xl font-bold leading-tight tracking-tight text-white sm:mt-2 sm:text-2xl">
                 {tab === 'courses' ? 'My Courses' : `Welcome, ${currentUser.displayName}`}
               </h1>
-              <p className="mt-1.5 text-xs text-slate-400 sm:text-sm">
+              <p className="mt-0.5 truncate text-[11px] text-slate-400 sm:text-xs">
                 {currentUser.displayName} · {currentUser.email}
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="inline-flex items-center gap-2 rounded-2xl border border-cyan-400/20 bg-white/[0.04] px-4 py-2.5 backdrop-blur-md">
-                <span className="font-mono text-xl font-bold text-cyan-300 tabular-nums">
+            <div className="shrink-0">
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/20 bg-white/[0.04] px-2.5 py-1.5 backdrop-blur-md sm:gap-2 sm:rounded-2xl sm:px-3.5 sm:py-2">
+                <span className="font-mono text-base font-bold leading-none text-cyan-300 tabular-nums sm:text-lg">
                   {enrolledCourses.length}
                 </span>
-                <span className="text-[11px] font-medium leading-tight text-slate-300">
+                <span className="text-[10px] font-medium leading-tight text-slate-300 sm:text-[11px]">
                   Purchased
                   <br />
                   {enrolledCourses.length === 1 ? 'Package' : 'Packages'}
@@ -233,7 +233,7 @@ export const UserDashboardPage: React.FC = () => {
         </section>
 
         {/* Primary Dashboard Tabs */}
-        <div className="mt-5 flex items-center gap-2 overflow-x-auto pb-1">
+        <div className="mt-3 flex items-center gap-2 overflow-x-auto pb-0.5 sm:mt-4">
           {[
             { id: 'courses' as DashTab, label: 'My Courses', icon: BookOpen },
           ].map((item) => (
@@ -241,7 +241,7 @@ export const UserDashboardPage: React.FC = () => {
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2.5 text-xs font-semibold transition-all ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all sm:gap-2 sm:px-4 sm:py-2 ${
                 tab === item.id
                   ? 'border-cyan-300/40 bg-gradient-to-r from-cyan-500 via-blue-600 to-purple-600 text-white shadow-[0_6px_20px_rgba(6,182,212,0.3)]'
                   : 'border-white/[0.09] bg-white/[0.04] text-slate-300 hover:bg-white/[0.08] hover:text-white'
@@ -255,20 +255,20 @@ export const UserDashboardPage: React.FC = () => {
 
         {/* ---- TAB: MY COURSES (PURCHASED + AUTOMATIC COURSE DISCOVERY) ---- */}
         {tab === 'courses' && (
-          <div className="mt-6 space-y-8">
+          <div className="mt-3.5 space-y-5 sm:mt-5 sm:space-y-7">
             {/* Section 1: Purchased Courses (when user has >= 1) */}
             {enrolledCourses.length > 0 && (
-              <section aria-label="Your purchased courses" className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+              <section aria-label="Your purchased courses" className="space-y-3 sm:space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <div>
-                    <h2 className="font-display text-lg font-bold text-white sm:text-xl">
+                    <h2 className="font-display text-base font-bold text-white sm:text-xl">
                       Your Purchased Courses
                     </h2>
-                    <p className="mt-0.5 text-xs text-slate-400">
+                    <p className="mt-0.5 text-[11px] text-slate-400 sm:text-xs">
                       Pick up right where you left off in your enrolled packages.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:gap-2">
                     {[
                       { id: 'all' as CourseFilter, label: `All (${courseStats.items.length})` },
                       { id: 'active' as CourseFilter, label: `Active (${courseStats.activeCount})` },
@@ -278,7 +278,7 @@ export const UserDashboardPage: React.FC = () => {
                         key={f.id}
                         type="button"
                         onClick={() => setCourseFilter(f.id)}
-                        className={`shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-xs font-semibold transition-all ${
+                        className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition-all sm:px-4 sm:py-2 ${
                           courseFilter === f.id
                             ? 'border-cyan-300/35 bg-cyan-500/20 text-cyan-100 shadow-[0_0_16px_rgba(6,182,212,0.2)]'
                             : 'border-white/[0.08] bg-white/[0.03] text-slate-400 hover:bg-white/[0.07] hover:text-slate-200'
@@ -394,14 +394,14 @@ export const UserDashboardPage: React.FC = () => {
               className="overflow-hidden rounded-3xl border border-purple-500/20 bg-[#000000] shadow-[0_24px_60px_rgba(0,0,0,0.5)]"
             >
               {/* Royal purple header band */}
-              <div className="bg-hero-royal px-5 pb-10 pt-10 text-white sm:px-8 sm:pb-12 sm:pt-12">
-                <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+              <div className="bg-hero-royal px-4 py-5 text-white sm:px-7 sm:py-8">
+                <div className="flex flex-col justify-between gap-3 sm:gap-5 lg:flex-row lg:items-end">
                   <div>
-                    <p className="text-sm font-semibold text-purple-200">Course Catalog</p>
-                    <h2 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-5xl">
+                    <p className="text-xs font-semibold text-purple-200 sm:text-sm">Course Catalog</p>
+                    <h2 className="mt-1 font-display text-2xl font-bold leading-tight tracking-tight sm:mt-1.5 sm:text-4xl">
                       Explore All <span className="text-brand-light-gradient">Skill Programs</span>
                     </h2>
-                    <p className="mt-3 max-w-2xl text-sm text-purple-100/80 sm:text-base">
+                    <p className="mt-1.5 max-w-2xl text-xs text-purple-100/80 sm:mt-2 sm:text-sm">
                       Browse every published course on Skill Flix.
                     </p>
                   </div>
@@ -410,7 +410,7 @@ export const UserDashboardPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setCurrency('INR')}
-                      className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+                      className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors sm:px-4 sm:py-1.5 ${
                         currency === 'INR' ? 'bg-white text-[#2A0A6D]' : 'text-purple-100 hover:text-white'
                       }`}
                     >
@@ -419,7 +419,7 @@ export const UserDashboardPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setCurrency('USD')}
-                      className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+                      className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors sm:px-4 sm:py-1.5 ${
                         currency === 'USD' ? 'bg-white text-[#2A0A6D]' : 'text-purple-100 hover:text-white'
                       }`}
                     >
@@ -429,14 +429,14 @@ export const UserDashboardPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="px-5 pb-12 pt-8 sm:px-8">
+              <div className="px-4 pb-8 pt-5 sm:px-7 sm:pb-10 sm:pt-6">
                 {/* Category Filter Pills */}
                 {exploreCategoryOptions.length > 1 && (
-                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:gap-2">
                     <button
                       type="button"
                       onClick={() => setExploreCategory('all')}
-                      className={`shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-xs font-semibold transition-all ${
+                      className={`shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all sm:px-4 sm:py-2 ${
                         exploreCategory === 'all'
                           ? 'border-purple-400/50 bg-brand-gradient text-white shadow-violet-glow'
                           : 'border-white/15 bg-white/[0.06] text-purple-100/80 hover:bg-white/12 hover:text-white'
@@ -449,7 +449,7 @@ export const UserDashboardPage: React.FC = () => {
                         key={cat.id}
                         type="button"
                         onClick={() => setExploreCategory(cat.id)}
-                        className={`shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-xs font-semibold transition-all ${
+                        className={`shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all sm:px-4 sm:py-2 ${
                           exploreCategory === cat.id
                             ? 'border-purple-400/50 bg-brand-gradient text-white shadow-violet-glow'
                             : 'border-white/15 bg-white/[0.06] text-purple-100/80 hover:bg-white/12 hover:text-white'
@@ -461,7 +461,7 @@ export const UserDashboardPage: React.FC = () => {
                   </div>
                 )}
 
-                <p className="mt-5 text-xs font-medium text-slate-300 tabular-nums">
+                <p className="mt-3 text-xs font-medium text-slate-300 tabular-nums sm:mt-4">
                   Showing {filteredAvailableCourses.length} of {availableCourses.length} published courses
                 </p>
 

@@ -368,6 +368,41 @@ export interface LeaderboardEntry {
   updatedAt: string;
 }
 
+// -------- Real-Time Two-Way Support Messaging Types --------
+export type SupportConversationStatus = 'open' | 'closed';
+export type SupportMessageSenderRole = 'user' | 'admin';
+export type SupportMessageDeliveryStatus = 'sent' | 'delivered' | 'read';
+
+export interface SupportConversation {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  subject: string;
+  status: SupportConversationStatus;
+  lastMessageText: string;
+  lastMessageSender: SupportMessageSenderRole;
+  lastMessageAt: string;
+  userUnreadCount: number;
+  adminUnreadCount: number;
+  closedBy?: string;
+  closedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SupportMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderRole: SupportMessageSenderRole;
+  senderName: string;
+  text: string;
+  status: SupportMessageDeliveryStatus;
+  createdAt: string;
+  readAt?: string;
+}
+
 export interface ToastItem {
   id: string;
   title: string;
@@ -382,5 +417,6 @@ export type AdminTab =
   | 'users'
   | 'affiliates'
   | 'orders'
+  | 'support'
   | 'messages'
   | 'settings';

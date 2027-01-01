@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   BookOpen,
   ChevronRight,
   Compass,
+  Headphones,
   HelpCircle,
   Home,
   LayoutDashboard,
@@ -14,14 +15,16 @@ import {
   Menu,
   Settings,
   ShieldCheck,
-  ShoppingCart,
   Trophy,
   User,
   UserPlus,
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { subscribeUserConversations } from '../lib/supportService';
+import type { SupportConversation } from '../types';
 import { Logo } from './Logo';
+import { SupportChatModal } from './SupportChatModal';
 
 const DESKTOP_LINKS = [
   { to: '/courses', label: 'Courses' },
@@ -68,14 +71,21 @@ const ICON_ACCENTS = {
 };
 
 export const Navbar: React.FC = () => {
-  const { currentUser, isVerifiedAdmin, loading, logout } = useApp();
+  const { currentUser, isVerifiedAdmin, loading, logout, notify } = useApp();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [supportConversations, setSupportConversations] = useState<SupportConversation[]>([]);
+  const [supportLoading, setSupportLoading] = useState(false);
+  const prevSupportUnreadRef = useRef<Map<string, number> | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
 
   const isAuthenticated = !loading && Boolean(currentUser?.uid);
-  const enrolledCount = currentUser?.enrolledCourseIds.length ?? 0;
+  const unreadSupportCount = supportConversations.reduce(
+    (sum, conv) => sum + (conv.userUnreadCount || 0),
+    0
+  );
   const displayName = currentUser?.displayName?.trim() || 'Skill Flix Learner';
   const initials = displayName
     .split(/\s+/)
@@ -88,6 +98,47 @@ export const Navbar: React.FC = () => {
   useEffect(() => {
     setAvatarError(false);
   }, [currentUser?.avatarUrl, currentUser?.uid]);
+
+  // Real-time Firestore listener for logged-in user's support conversations
+  useEffect(() => {
+    if (!isAuthenticated || !currentUser?.uid) {
+      setSupportConversations([]);
+      setSupportLoading(false);
+      setSupportOpen(false);
+      prevSupportUnreadRef.current = null;
+      return;
+    }
+    setSupportLoading(true);
+    prevSupportUnreadRef.current = null;
+    const unsub = subscribeUserConversations(
+      currentUser.uid,
+      (list) => {
+        const prevMap = prevSupportUnreadRef.current;
+        if (prevMap) {
+          for (const conv of list) {
+            const prevCount = prevMap.get(conv.id) ?? 0;
+            if (conv.userUnreadCount > prevCount && conv.lastMessageSender === 'admin') {
+              notify(
+                'Support replied to your message',
+                conv.subject,
+                'info'
+              );
+              break;
+            }
+          }
+        }
+        const nextMap = new Map<string, number>();
+        list.forEach((c) => nextMap.set(c.id, c.userUnreadCount || 0));
+        prevSupportUnreadRef.current = nextMap;
+        setSupportConversations(list);
+        setSupportLoading(false);
+      },
+      () => {
+        setSupportLoading(false);
+      }
+    );
+    return () => unsub();
+  }, [isAuthenticated, currentUser?.uid, notify]);
 
   // Close drawer automatically on route changes
   useEffect(() => {
@@ -192,7 +243,7 @@ export const Navbar: React.FC = () => {
             )}
           </nav>
 
-          {/* Right actions: Guest Login/Register CTAs OR Authenticated Admin/Cart/Profile */}
+          {/* Right actions: Guest Login/Register CTAs OR Authenticated Admin/Profile */}
           <div className="flex items-center gap-1.5 min-[390px]:gap-2 sm:gap-2.5 shrink-0">
             {/* Guest Auth Buttons (visible on mobile and desktop, matching reference) */}
             {!isAuthenticated ? (
@@ -233,18 +284,28 @@ export const Navbar: React.FC = () => {
               </Link>
             )}
 
-            {/* Authenticated-only Cart / Enrolled count button */}
+            {/* Contact Support button — replaces removed Cart option */}
             {isAuthenticated && (
               <button
                 type="button"
-                onClick={() => navigate('/dashboard')}
-                aria-label={`My enrolled courses (${enrolledCount})`}
+                onClick={() => {
+                  setMobileOpen(false);
+                  setSupportOpen(true);
+                }}
+                aria-label={
+                  unreadSupportCount > 0
+                    ? `Contact Support (${unreadSupportCount} unread)`
+                    : 'Contact Support'
+                }
+                title="Contact Support"
                 className="relative inline-flex h-9 w-9 min-[375px]:h-10 min-[375px]:w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#2A0A6D] shadow-md transition-transform duration-150 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
               >
-                <ShoppingCart className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
-                <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#7B1FFE] px-1 font-mono text-[10px] font-bold text-white tabular-nums ring-2 ring-[#160434]">
-                  {enrolledCount}
-                </span>
+                <Headphones className="h-4 w-4 min-[375px]:h-[18px] min-[375px]:w-[18px]" aria-hidden="true" />
+                {unreadSupportCount > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-[#160434] bg-gradient-to-r from-fuchsia-500 to-purple-600 px-1 text-[10px] font-bold leading-none text-white shadow-sm">
+                    {unreadSupportCount > 9 ? '9+' : unreadSupportCount}
+                  </span>
+                )}
               </button>
             )}
 
@@ -497,6 +558,16 @@ export const Navbar: React.FC = () => {
           )}
         </aside>
       </div>
+
+      {/* Real-time Two-Way Support Chat Modal */}
+      {isAuthenticated && (
+        <SupportChatModal
+          open={supportOpen}
+          onClose={() => setSupportOpen(false)}
+          conversations={supportConversations}
+          loadingConversations={supportLoading}
+        />
+      )}
     </>
   );
 };

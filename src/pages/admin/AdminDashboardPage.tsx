@@ -14,6 +14,7 @@ import {
   EyeOff,
   FolderTree,
   Handshake,
+  Headphones,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -53,6 +54,7 @@ import {
 } from '../../lib/adminActivity';
 import { downloadCsv } from '../../lib/csvUtils';
 import { isSafeUrl } from '../../lib/firebase';
+import { subscribeAdminConversations } from '../../lib/supportService';
 import type {
   AdminTab,
   Affiliate,
@@ -61,6 +63,7 @@ import type {
   Order,
   OrderStatus,
   PaymentMode,
+  SupportConversation,
   UserProfile,
 } from '../../types';
 import { Logo } from '../../components/Logo';
@@ -70,6 +73,7 @@ import { AdminAffiliateManager } from './AdminAffiliateManager';
 import { AdminWebsiteContent } from './AdminWebsiteContent';
 import { AdminPaymentSettings } from './AdminPaymentSettings';
 import { AdminUsersManager } from './AdminUsersManager';
+import { AdminSupportMessages } from './AdminSupportMessages';
 
 const NAV_ITEMS: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
@@ -78,6 +82,7 @@ const NAV_ITEMS: { id: AdminTab; label: string; icon: React.ComponentType<{ clas
   { id: 'users', label: 'Users', icon: Users },
   { id: 'affiliates', label: 'Affiliates', icon: Handshake },
   { id: 'orders', label: 'Orders & Payments', icon: ShoppingBag },
+  { id: 'support', label: 'Support Messages', icon: Headphones },
   { id: 'messages', label: 'Inquiries', icon: MessageSquare },
   { id: 'settings', label: 'Website Content', icon: Settings },
 ];
@@ -113,6 +118,7 @@ function formatRelativeTime(iso: string): string {
 export const AdminDashboardPage: React.FC = () => {
   const {
     currentUser,
+    isVerifiedAdmin,
     isFirebaseLive,
     courses,
     categories,
@@ -170,6 +176,10 @@ export const AdminDashboardPage: React.FC = () => {
   const [searchOpen, setSearchOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [affiliatesList, setAffiliatesList] = useState<Affiliate[]>([]);
+  const [supportConversations, setSupportConversations] = useState<SupportConversation[]>([]);
+  const [supportLoading, setSupportLoading] = useState(false);
+  const [selectedSupportConvId, setSelectedSupportConvId] = useState<string | null>(null);
+  const prevAdminSupportUnreadRef = useRef<Map<string, number> | null>(null);
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const notifBoxRef = useRef<HTMLDivElement>(null);
 
@@ -187,6 +197,44 @@ export const AdminDashboardPage: React.FC = () => {
       active = false;
     };
   }, [isFirebaseLive]);
+
+  useEffect(() => {
+    if (!isFirebaseLive || !isVerifiedAdmin) {
+      setSupportConversations([]);
+      setSupportLoading(false);
+      prevAdminSupportUnreadRef.current = null;
+      return;
+    }
+    setSupportLoading(true);
+    prevAdminSupportUnreadRef.current = null;
+    const unsub = subscribeAdminConversations(
+      (list) => {
+        const prevMap = prevAdminSupportUnreadRef.current;
+        if (prevMap) {
+          for (const conv of list) {
+            const prevCount = prevMap.get(conv.id) ?? 0;
+            if (conv.adminUnreadCount > prevCount && conv.lastMessageSender === 'user') {
+              notify(
+                `New support message from ${conv.userName}`,
+                conv.subject,
+                'info'
+              );
+              break;
+            }
+          }
+        }
+        const nextMap = new Map<string, number>();
+        list.forEach((c) => nextMap.set(c.id, c.adminUnreadCount || 0));
+        prevAdminSupportUnreadRef.current = nextMap;
+        setSupportConversations(list);
+        setSupportLoading(false);
+      },
+      () => {
+        setSupportLoading(false);
+      }
+    );
+    return () => unsub();
+  }, [isFirebaseLive, isVerifiedAdmin, notify]);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -290,7 +338,15 @@ export const AdminDashboardPage: React.FC = () => {
     () => messages.filter((m) => m.status === 'new'),
     [messages]
   );
-  const totalNotifCount = pendingOrders.length + unreadMessagesList.length;
+  const unreadSupportConvs = useMemo(
+    () => supportConversations.filter((c) => c.adminUnreadCount > 0),
+    [supportConversations]
+  );
+  const unreadSupportTotal = useMemo(
+    () => unreadSupportConvs.reduce((sum, c) => sum + c.adminUnreadCount, 0),
+    [unreadSupportConvs]
+  );
+  const totalNotifCount = pendingOrders.length + unreadMessagesList.length + unreadSupportTotal;
 
   // Consistent chronological revenue timeline grouped strictly by YYYY-MM-DD
   const revenueTimeline = useMemo(() => {
@@ -609,11 +665,13 @@ export const AdminDashboardPage: React.FC = () => {
           {NAV_ITEMS.map((item) => {
             const active = activeTab === item.id;
             const badge =
-              item.id === 'messages'
-                ? unreadMessagesList.length
-                : item.id === 'orders'
-                  ? pendingOrders.length
-                  : 0;
+              item.id === 'support'
+                ? unreadSupportTotal
+                : item.id === 'messages'
+                  ? unreadMessagesList.length
+                  : item.id === 'orders'
+                    ? pendingOrders.length
+                    : 0;
             return (
               <button
                 key={item.id}
@@ -868,6 +926,28 @@ export const AdminDashboardPage: React.FC = () => {
                               </p>
                               <p className="truncate text-[11px] text-slate-500 dark:text-slate-300">
                                 {o.userName} · {formatMoney(o.amountInr, o.amountUsd, currency)}
+                              </p>
+                            </div>
+                          </button>
+                        ))}
+                        {unreadSupportConvs.slice(0, 4).map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedSupportConvId(c.id);
+                              setActiveTab('support');
+                              setNotifOpen(false);
+                            }}
+                            className="flex w-full items-start gap-2.5 rounded-lg bg-purple-500/10 p-2 text-left hover:bg-purple-500/15"
+                          >
+                            <Headphones className="mt-0.5 h-3.5 w-3.5 shrink-0 text-purple-400" />
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold text-slate-900 dark:text-white">
+                                Support · {c.userName} ({c.adminUnreadCount})
+                              </p>
+                              <p className="truncate text-[11px] text-slate-500 dark:text-slate-300">
+                                {c.lastMessageText || c.subject}
                               </p>
                             </div>
                           </button>
@@ -1884,6 +1964,19 @@ export const AdminDashboardPage: React.FC = () => {
                 </>
               )}
             </div>
+          )}
+
+          {/* ---- 6B. SUPPORT MESSAGES (Two-way Live Chat) ---- */}
+          {activeTab === 'support' && (
+            <AdminSupportMessages
+              conversations={supportConversations}
+              loading={supportLoading}
+              adminName={currentUser?.displayName || 'SkillFlix Support'}
+              adminEmail={currentUser?.email || ''}
+              initialConversationId={selectedSupportConvId}
+              onNotify={notify}
+              cardSurface={cardSurface}
+            />
           )}
 
           {/* ---- 7. INQUIRIES ---- */}

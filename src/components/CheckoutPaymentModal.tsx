@@ -19,9 +19,12 @@ import {
   buildUpiDeepLink,
   createGatewayOrder,
   fetchGatewayStatus,
+  PaymentVerificationError,
   uploadPaymentScreenshot,
   validateUtrNumber,
   verifyGatewaySignature,
+  verifyUtrWithServer,
+  type UtrVerificationCode,
 } from '../lib/paymentService';
 import type { Course, PaymentGatewayStatus, PaymentMethod, PaymentMode } from '../types';
 
@@ -87,9 +90,10 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [upiLaunched, setUpiLaunched] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [errorCode, setErrorCode] = useState<UtrVerificationCode | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
-  const [submitStage, setSubmitStage] = useState<'idle' | 'uploading' | 'saving'>('idle');
+  const [submitStage, setSubmitStage] = useState<'idle' | 'verifying' | 'uploading' | 'saving'>('idle');
   const [statusLoading, setStatusLoading] = useState(false);
   const [gatewayStatus, setGatewayStatus] = useState<PaymentGatewayStatus | null>(null);
 
@@ -99,6 +103,7 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
   useEffect(() => {
     if (!open) return;
     setErrorMsg('');
+    setErrorCode(null);
     setUpiLaunched(false);
     setUploadProgress(0);
     setSubmitStage('idle');
@@ -197,29 +202,50 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
 
   const handleManualSubmit = async () => {
     setErrorMsg('');
+    setErrorCode(null);
     if (!currentUser) {
+      setErrorCode('AUTH_REQUIRED');
       setErrorMsg('Please sign in before submitting a payment.');
       return;
     }
     const utrCheck = validateUtrNumber(utrInput);
     if (!utrCheck.valid) {
+      setErrorCode('INVALID_UTR');
       setErrorMsg(utrCheck.error || 'Please enter a valid Transaction ID / UTR.');
       return;
     }
     if (paymentConfig.requireScreenshot && !screenshotFile) {
+      setErrorCode(null);
       setErrorMsg('Please upload your payment confirmation screenshot.');
       return;
     }
 
     setSubmitting(true);
     setUploadProgress(0);
-    setSubmitStage(screenshotFile ? 'uploading' : 'saving');
+    setSubmitStage('verifying');
     try {
+      // 1. Validate UTR format, duplicate/pending status, and live course price server-side before uploading screenshot
+      const serverCheck = await verifyUtrWithServer({
+        utrNumber: utrCheck.normalized,
+        courseId: course.id,
+        amountInr: course.priceInr,
+      });
+
+      if (!serverCheck.valid) {
+        setErrorCode(serverCheck.code);
+        setErrorMsg(serverCheck.message);
+        setSubmitStage('idle');
+        setUploadProgress(0);
+        return;
+      }
+
+      const verifiedUtr = serverCheck.normalizedUtr || utrCheck.normalized;
       const orderId = uid('ord');
       let screenshotUrl = '';
       let screenshotPath = '';
 
       if (screenshotFile) {
+        setSubmitStage('uploading');
         const uploaded = await uploadPaymentScreenshot(
           screenshotFile,
           currentUser.uid,
@@ -235,10 +261,10 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
         course,
         'UPI',
         currency,
-        note.trim() || `Manual UPI UTR: ${utrCheck.normalized}`,
+        note.trim() || `Manual UPI UTR: ${verifiedUtr}`,
         {
           paymentMode: 'manual',
-          utrNumber: utrCheck.normalized,
+          utrNumber: verifiedUtr,
           screenshotUrl,
           screenshotPath,
         },
@@ -247,13 +273,24 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
 
       setUtrInput('');
       setNote('');
+      setErrorCode(null);
       setUploadProgress(0);
       setSubmitStage('idle');
       clearScreenshot();
       onClose();
       onSuccess();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to submit payment order.');
+      if (err instanceof PaymentVerificationError) {
+        setErrorCode(err.code);
+        setErrorMsg(err.message);
+      } else {
+        setErrorCode('API_FAILURE');
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : 'Unable to submit payment order right now. Your payment has NOT been rejected — please retry.'
+        );
+      }
       setSubmitStage('idle');
       setUploadProgress(0);
     } finally {
@@ -522,6 +559,7 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
                     value={utrInput}
                     onChange={(e) => {
                       setErrorMsg('');
+                      setErrorCode(null);
                       setUtrInput(e.target.value);
                     }}
                     placeholder="e.g. 432198765432"
@@ -633,12 +671,39 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
                   </span>
                 </div>
 
-                {errorMsg && (
-                  <div className="flex items-start gap-2 rounded-2xl border border-rose-400/30 bg-rose-500/10 p-3 text-xs text-rose-200">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" aria-hidden="true" />
-                    <span>{errorMsg}</span>
-                  </div>
-                )}
+                {errorMsg && (() => {
+                  const isWarning = errorCode === 'PENDING_VERIFICATION' || errorCode === 'API_FAILURE';
+                  const titleMap: Partial<Record<UtrVerificationCode, string>> = {
+                    INVALID_UTR: 'Invalid UTR / Transaction ID',
+                    DUPLICATE_UTR: 'Duplicate UTR Detected',
+                    PENDING_VERIFICATION: 'Already Pending Verification',
+                    REJECTED_UTR: 'Previously Rejected UTR',
+                    AMOUNT_MISMATCH: 'Payment Amount Mismatch',
+                    COURSE_UNAVAILABLE: 'Course Unavailable',
+                    AUTH_REQUIRED: 'Sign-In Required',
+                    API_FAILURE: 'Verification Service Unavailable',
+                    SUBMISSION_DENIED: 'Submission Blocked',
+                  };
+                  const errorTitle = errorCode ? titleMap[errorCode] : undefined;
+                  return (
+                    <div
+                      className={`flex items-start gap-2 rounded-2xl border p-3 text-xs ${
+                        isWarning
+                          ? 'border-amber-400/35 bg-amber-500/10 text-amber-100'
+                          : 'border-rose-400/30 bg-rose-500/10 text-rose-200'
+                      }`}
+                    >
+                      <AlertCircle
+                        className={`mt-0.5 h-4 w-4 shrink-0 ${isWarning ? 'text-amber-300' : 'text-rose-300'}`}
+                        aria-hidden="true"
+                      />
+                      <div className="space-y-0.5">
+                        {errorTitle && <p className="font-semibold">{errorTitle}</p>}
+                        <p className="leading-relaxed">{errorMsg}</p>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <button
                   type="button"
@@ -649,9 +714,11 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
                   {submitting ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                      {submitStage === 'uploading'
-                        ? `Uploading Screenshot... ${uploadProgress}%`
-                        : 'Saving Payment Details...'}
+                      {submitStage === 'verifying'
+                        ? 'Verifying UTR & Amount...'
+                        : submitStage === 'uploading'
+                          ? `Uploading Screenshot... ${uploadProgress}%`
+                          : 'Saving Payment Details...'}
                     </>
                   ) : (
                     `Submit Payment for Verification · ${displayPrice}`

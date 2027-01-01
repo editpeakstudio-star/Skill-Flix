@@ -33,20 +33,73 @@ export const DEFAULT_PAYMENT_CONFIG: PaymentConfig = {
 
 const PAYMENT_CONFIG_LOCAL_KEY = 'skillflix_payment_config_v1';
 
+export type UtrVerificationCode =
+  | 'VALID'
+  | 'INVALID_UTR'
+  | 'DUPLICATE_UTR'
+  | 'PENDING_VERIFICATION'
+  | 'REJECTED_UTR'
+  | 'AMOUNT_MISMATCH'
+  | 'COURSE_UNAVAILABLE'
+  | 'AUTH_REQUIRED'
+  | 'API_FAILURE'
+  | 'SUBMISSION_DENIED';
+
+export class PaymentVerificationError extends Error {
+  readonly code: UtrVerificationCode;
+  readonly orderNumber?: string;
+  readonly expectedAmountInr?: number;
+
+  constructor(
+    code: UtrVerificationCode,
+    message: string,
+    extra?: { orderNumber?: string; expectedAmountInr?: number }
+  ) {
+    super(message);
+    this.name = 'PaymentVerificationError';
+    this.code = code;
+    this.orderNumber = extra?.orderNumber;
+    this.expectedAmountInr = extra?.expectedAmountInr;
+  }
+}
+
+export interface ServerUtrVerificationResult {
+  valid: boolean;
+  code: UtrVerificationCode;
+  status?: string;
+  normalizedUtr?: string;
+  expectedAmountInr?: number;
+  message: string;
+}
+
+const PLACEHOLDER_UTR_PATTERN =
+  /^(TEST|DUMMY|FAKE|SAMPLE|DEMO|NONE|NULL|NA|UNKNOWN|PENDING|EXAMPLE|TRANSACTION|UTRNUMBER|PAYMENTID|ABCDEF|QWERTY)[0-9]*$/;
+const SEQUENTIAL_ASC = '01234567890123456789';
+const SEQUENTIAL_DESC = '98765432109876543210';
+
 export function normalizeTransactionRef(raw: string): string {
-  return raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return raw.trim().toUpperCase().replace(/[\s-]+/g, '');
 }
 
 export function validateUtrNumber(raw: string): { valid: boolean; normalized: string; error?: string } {
-  const normalized = normalizeTransactionRef(raw);
-  if (!normalized) {
+  const trimmed = raw.trim().toUpperCase();
+  if (!trimmed) {
     return { valid: false, normalized: '', error: 'Please enter your Transaction ID / UTR number.' };
   }
+  if (/[^A-Z0-9\s-]/.test(trimmed)) {
+    return {
+      valid: false,
+      normalized: '',
+      error:
+        'Invalid UTR format. Enter only letters and numbers (no symbols like :, @, #, or text labels like "UTR:").',
+    };
+  }
+  const normalized = normalizeTransactionRef(trimmed);
   if (normalized.length < 6) {
     return {
       valid: false,
       normalized,
-      error: 'Transaction ID / UTR looks too short. Enter at least 6 alphanumeric characters.',
+      error: 'Transaction ID / UTR is too short. Enter at least 6 characters (typically a 12-digit UPI UTR).',
     };
   }
   if (normalized.length > 40) {
@@ -56,7 +109,148 @@ export function validateUtrNumber(raw: string): { valid: boolean; normalized: st
       error: 'Transaction ID / UTR must be 40 characters or fewer.',
     };
   }
+  if (!/\d/.test(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      error: 'Invalid UTR format. A genuine Transaction ID / UTR must contain digits.',
+    };
+  }
+  if (/^([A-Z0-9])\1+$/.test(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      error: 'This does not look like a valid UTR. Repeated identical characters are not accepted.',
+    };
+  }
+  if (
+    /^\d+$/.test(normalized) &&
+    normalized.length >= 6 &&
+    (SEQUENTIAL_ASC.includes(normalized) || SEQUENTIAL_DESC.includes(normalized))
+  ) {
+    return {
+      valid: false,
+      normalized,
+      error: 'This does not look like a valid UTR. Please enter the real Transaction ID from your UPI app.',
+    };
+  }
+  if (PLACEHOLDER_UTR_PATTERN.test(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      error: 'Please enter your actual payment Transaction ID / UTR instead of placeholder text.',
+    };
+  }
   return { valid: true, normalized };
+}
+
+export async function verifyUtrWithServer(payload: {
+  utrNumber: string;
+  courseId: string;
+  amountInr: number;
+}): Promise<ServerUtrVerificationResult> {
+  const currentUser = auth?.currentUser;
+  if (!currentUser) {
+    return {
+      valid: false,
+      code: 'AUTH_REQUIRED',
+      message: 'Please sign in again before submitting your payment UTR.',
+    };
+  }
+
+  let idToken = '';
+  try {
+    idToken = await currentUser.getIdToken();
+  } catch {
+    return {
+      valid: false,
+      code: 'AUTH_REQUIRED',
+      message: 'Could not verify your login session. Please sign in again and retry.',
+    };
+  }
+
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch('/api/payments/verify-utr', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+
+    const data = (await res.json().catch(() => null)) as Partial<ServerUtrVerificationResult> | null;
+    if (!data || typeof data.code !== 'string' || typeof data.message !== 'string') {
+      return {
+        valid: false,
+        code: 'API_FAILURE',
+        message:
+          'The UTR verification service returned an unexpected response. Your payment has NOT been rejected — please try again in a moment.',
+      };
+    }
+
+    return {
+      valid: Boolean(res.ok && data.valid),
+      code: data.code as UtrVerificationCode,
+      status: data.status,
+      normalizedUtr: data.normalizedUtr,
+      expectedAmountInr: data.expectedAmountInr,
+      message: data.message,
+    };
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === 'AbortError';
+    return {
+      valid: false,
+      code: 'API_FAILURE',
+      message: isAbort
+        ? 'Verification timed out due to a slow connection. Your payment has NOT been rejected — please retry.'
+        : 'Unable to reach the verification service right now. Your payment has NOT been rejected — please check your connection and try again.',
+    };
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+
+export function logPaymentVerificationEvent(payload: {
+  stage: string;
+  code: UtrVerificationCode | string;
+  courseId?: string;
+  orderId?: string;
+  utrNumber?: string;
+  amountInr?: number;
+  expectedAmountInr?: number;
+  reason?: string;
+}): void {
+  const currentUser = auth?.currentUser;
+  if (!currentUser) return;
+  const utrSuffix = payload.utrNumber ? payload.utrNumber.slice(-4) : '';
+  currentUser
+    .getIdToken()
+    .then((token) =>
+      fetch('/api/payments/log-verification-event', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          stage: payload.stage,
+          code: payload.code,
+          courseId: payload.courseId,
+          orderId: payload.orderId,
+          utrSuffix,
+          amountInr: payload.amountInr,
+          expectedAmountInr: payload.expectedAmountInr,
+          reason: payload.reason,
+        }),
+      })
+    )
+    .catch(() => {
+      // diagnostic logging must never break checkout UX
+    });
 }
 
 export function isValidUpiId(upi: string): boolean {

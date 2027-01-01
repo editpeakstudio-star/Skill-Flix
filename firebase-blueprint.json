@@ -117,9 +117,23 @@
         "orderId": { "type": "string", "maxLength": 128 },
         "orderNumber": { "type": "string", "maxLength": 40 },
         "userId": { "type": "string", "maxLength": 128 },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "amountInr": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "paid", "rejected", "failed", "refunded"] },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ref", "orderId", "userId", "createdAt"]
+    },
+    "PaymentRefLock": {
+      "title": "PaymentRefLock",
+      "description": "Zero-PII status projection for duplicate-UTR checking by authenticated buyers before submission.",
+      "type": "object",
+      "properties": {
+        "ref": { "type": "string", "minLength": 6, "maxLength": 40, "pattern": "^[A-Z0-9]+$" },
+        "status": { "type": "string", "enum": ["pending", "paid", "rejected", "failed", "refunded"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ref", "status", "updatedAt"]
     },
     "PaymentConfig": {
       "title": "PaymentConfig",
@@ -341,6 +355,60 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "displayName", "verifiedEarningsInr", "updatedAt"]
+    },
+    "SupportConversation": {
+      "title": "SupportConversation",
+      "description": "Two-way customer support conversation linked to an authenticated user account.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 100 },
+        "userEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "subject": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["open", "closed"] },
+        "lastMessageText": { "type": "string", "maxLength": 240 },
+        "lastMessageSender": { "type": "string", "enum": ["user", "admin"] },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "userUnreadCount": { "type": "number" },
+        "adminUnreadCount": { "type": "number" },
+        "closedBy": { "type": "string", "maxLength": 160 },
+        "closedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "userId",
+        "userName",
+        "userEmail",
+        "subject",
+        "status",
+        "lastMessageText",
+        "lastMessageSender",
+        "lastMessageAt",
+        "userUnreadCount",
+        "adminUnreadCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "Individual message inside a support conversation with sender role and delivery status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "maxLength": 128 },
+        "senderId": { "type": "string", "maxLength": 128 },
+        "senderRole": { "type": "string", "enum": ["user", "admin"] },
+        "senderName": { "type": "string", "maxLength": 100 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["sent", "delivered", "read"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "readAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "conversationId", "senderId", "senderRole", "senderName", "text", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -366,7 +434,11 @@
     },
     "/paymentReferences/{refId}": {
       "schema": { "$ref": "#/entities/PaymentReference" },
-      "description": "Atomic duplicate-UTR lock created alongside manual pending orders; readable/deletable only by verified Google admins."
+      "description": "Atomic duplicate-UTR lock created alongside manual pending orders; readable/updatable/deletable only by verified Google admins."
+    },
+    "/paymentRefLocks/{refId}": {
+      "schema": { "$ref": "#/entities/PaymentRefLock" },
+      "description": "Zero-PII duplicate-UTR status index (get only for signed-in users, no listing) paired atomically with paymentReferences."
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/PlatformSettings" },
@@ -403,6 +475,14 @@
     "/leaderboard/{affiliateId}": {
       "schema": { "$ref": "#/entities/LeaderboardEntry" },
       "description": "Public zero-PII Top Earners leaderboard projection; readable publicly, writable only by verified Google admins / trusted backend."
+    },
+    "/supportConversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/SupportConversation" },
+      "description": "Real-time two-way support conversations restricted to owning authenticated user and verified Google admins."
+    },
+    "/supportConversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SupportMessage" },
+      "description": "Messages within a support conversation; readable and writable only by conversation owner and verified Google admins."
     }
   }
 }

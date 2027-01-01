@@ -47,7 +47,9 @@ import {
 import {
   DEFAULT_PAYMENT_CONFIG,
   fetchPaymentConfig,
+  PaymentVerificationError,
   savePaymentConfigRemote,
+  validateUtrNumber,
 } from '../lib/paymentService';
 import type {
   Category,
@@ -563,33 +565,52 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const orderId = orderIdOverride && orderIdOverride.trim() ? orderIdOverride.trim() : uid('ord');
       const orderNum = `SF-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
       const cleanedNote = paymentNote.trim().slice(0, 240);
-      const cleanedUtr = paymentMeta?.utrNumber
-        ? paymentMeta.utrNumber.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 40)
-        : '';
+      let cleanedUtr = '';
+      if (paymentMeta?.utrNumber) {
+        const utrCheck = validateUtrNumber(paymentMeta.utrNumber);
+        if (!utrCheck.valid) {
+          throw new PaymentVerificationError(
+            'INVALID_UTR',
+            utrCheck.error || 'Please enter a valid Transaction ID / UTR number.'
+          );
+        }
+        cleanedUtr = utrCheck.normalized;
+      }
 
       let attribution: { affiliateId: string; referralCode: string; clickId: string } | null = null;
       if (isFirebaseConfigured) {
         attribution = await fetchUserReferralAttribution(currentUser.uid);
       }
 
-      const txRef = cleanedUtr
-        ? cleanedUtr
-        : paymentMeta?.gatewayPaymentId
-          ? paymentMeta.gatewayPaymentId.slice(0, 120)
-          : paymentMeta?.gatewayOrderId
-            ? paymentMeta.gatewayOrderId.slice(0, 120)
-            : cleanedNote
-              ? cleanedNote.slice(0, 120)
-              : 'PENDING-VERIFICATION';
+      const safeReferralCode =
+        attribution?.referralCode && /^[A-Z0-9]{4,20}$/.test(attribution.referralCode)
+          ? attribution.referralCode
+          : '';
+      const safeAffiliateId =
+        safeReferralCode && attribution?.affiliateId && attribution.affiliateId !== currentUser.uid
+          ? attribution.affiliateId.slice(0, 128)
+          : '';
+
+      const txRef = (
+        cleanedUtr
+          ? cleanedUtr
+          : paymentMeta?.gatewayPaymentId
+            ? paymentMeta.gatewayPaymentId
+            : paymentMeta?.gatewayOrderId
+              ? paymentMeta.gatewayOrderId
+              : cleanedNote
+                ? cleanedNote
+                : 'PENDING-VERIFICATION'
+      ).slice(0, 120);
 
       const newOrder: Order = {
         id: orderId,
         orderNumber: orderNum,
         userId: currentUser.uid,
-        userName: currentUser.displayName,
-        userEmail: currentUser.email,
+        userName: (currentUser.displayName || 'Learner').slice(0, 100),
+        userEmail: (currentUser.email || '').slice(0, 160),
         courseId: course.id,
-        courseTitle: course.title,
+        courseTitle: (course.title || 'Course').slice(0, 140),
         amountInr: course.priceInr,
         amountUsd: course.priceUsd,
         currency: currencyOverride || currency,
@@ -598,15 +619,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         transactionRef: txRef,
         ...(cleanedUtr ? { utrNumber: cleanedUtr } : {}),
         ...(paymentMeta?.screenshotUrl ? { screenshotUrl: paymentMeta.screenshotUrl } : {}),
-        ...(paymentMeta?.screenshotPath ? { screenshotPath: paymentMeta.screenshotPath } : {}),
+        ...(paymentMeta?.screenshotPath ? { screenshotPath: paymentMeta.screenshotPath.slice(0, 400) } : {}),
         ...(paymentMeta?.gatewayProvider ? { gatewayProvider: paymentMeta.gatewayProvider } : {}),
-        ...(paymentMeta?.gatewayOrderId ? { gatewayOrderId: paymentMeta.gatewayOrderId } : {}),
-        ...(paymentMeta?.gatewayPaymentId ? { gatewayPaymentId: paymentMeta.gatewayPaymentId } : {}),
+        ...(paymentMeta?.gatewayOrderId ? { gatewayOrderId: paymentMeta.gatewayOrderId.slice(0, 120) } : {}),
+        ...(paymentMeta?.gatewayPaymentId ? { gatewayPaymentId: paymentMeta.gatewayPaymentId.slice(0, 120) } : {}),
         paymentNote: cleanedNote,
         status: 'pending',
-        affiliateId: attribution?.affiliateId || '',
-        referralCode: attribution?.referralCode || '',
-        referralClickId: attribution?.clickId || '',
+        affiliateId: safeAffiliateId,
+        referralCode: safeReferralCode,
+        referralClickId: (safeAffiliateId ? attribution?.clickId || '' : '').slice(0, 128),
         createdAt: new Date().toISOString(),
       };
 

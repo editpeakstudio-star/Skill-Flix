@@ -39,7 +39,18 @@ import {
   saveAttributionIfEmpty,
   shouldRecordClickNow,
 } from './affiliateAttribution';
+import { PREMIUM_COURSES } from '../data/seedData';
 import { auth, db, handleFirestoreError, isFirebaseConfigured, isVerifiedGoogleAdminSession, OperationType } from './firebase';
+import {
+  logPaymentVerificationEvent,
+  PaymentVerificationError,
+  validateUtrNumber,
+} from './paymentService';
+
+function getStarterCoursePriceInr(courseId: string): number | null {
+  const found = PREMIUM_COURSES.find((c) => c.id === courseId);
+  return found ? found.priceInr : null;
+}
 
 function makeId(prefix: string): string {
   const rand =
@@ -360,45 +371,235 @@ export async function fetchUserReferralAttribution(
 export async function createPendingOrderWithAffiliateTracking(order: Order): Promise<void> {
   if (!isFirebaseConfigured || !db) return;
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'orders', order.id), order);
+  const currentUser = auth?.currentUser;
+  if (!currentUser || currentUser.uid !== order.userId) {
+    throw new PaymentVerificationError(
+      'AUTH_REQUIRED',
+      'Your sign-in session expired. Please sign in again before submitting your payment.'
+    );
+  }
 
-  // Atomically reserve unique UTR / Transaction ID for manual payments so duplicate UTRs are rejected by Firestore rules
+  let normalizedRef = '';
   if (order.paymentMode === 'manual' && order.utrNumber) {
-    const normalizedRef = order.utrNumber.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (normalizedRef.length >= 6 && normalizedRef.length <= 40) {
-      batch.set(doc(db, 'paymentReferences', normalizedRef), {
-        ref: normalizedRef,
+    const utrCheck = validateUtrNumber(order.utrNumber);
+    if (!utrCheck.valid) {
+      logPaymentVerificationEvent({
+        stage: 'client_precheck_utr',
+        code: 'INVALID_UTR',
+        courseId: order.courseId,
         orderId: order.id,
-        orderNumber: order.orderNumber,
-        userId: order.userId,
-        createdAt: order.createdAt || new Date().toISOString(),
+        utrNumber: order.utrNumber,
+        amountInr: order.amountInr,
+        reason: utrCheck.error,
       });
+      throw new PaymentVerificationError(
+        'INVALID_UTR',
+        utrCheck.error || 'Please enter a valid Transaction ID / UTR number.'
+      );
+    }
+    normalizedRef = utrCheck.normalized;
+  }
+
+  // Verify live course existence & price BEFORE attempting the atomic batch (prevents false UTR permission-denied errors)
+  try {
+    const courseSnap = await getDoc(doc(db, 'courses', order.courseId));
+    if (!courseSnap.exists()) {
+      const starterPrice = getStarterCoursePriceInr(order.courseId);
+      if (starterPrice === null) {
+        logPaymentVerificationEvent({
+          stage: 'client_precheck_course_missing',
+          code: 'COURSE_UNAVAILABLE',
+          courseId: order.courseId,
+          orderId: order.id,
+          utrNumber: normalizedRef,
+          amountInr: order.amountInr,
+        });
+        throw new PaymentVerificationError(
+          'COURSE_UNAVAILABLE',
+          'This course could not be found in the live catalog. Please refresh the page or contact support.'
+        );
+      }
+      if (Math.abs(order.amountInr - starterPrice) >= 0.01) {
+        logPaymentVerificationEvent({
+          stage: 'client_precheck_starter_amount_mismatch',
+          code: 'AMOUNT_MISMATCH',
+          courseId: order.courseId,
+          orderId: order.id,
+          utrNumber: normalizedRef,
+          amountInr: order.amountInr,
+          expectedAmountInr: starterPrice,
+        });
+        throw new PaymentVerificationError(
+          'AMOUNT_MISMATCH',
+          `Course price mismatch: checkout shows ₹${order.amountInr.toLocaleString('en-IN')}, while the catalog price is ₹${starterPrice.toLocaleString('en-IN')}. Please refresh the page and try again.`,
+          { expectedAmountInr: starterPrice }
+        );
+      }
+    } else {
+      const courseData = courseSnap.data() as { priceInr?: number; published?: boolean };
+      if (courseData.published === false && !isVerifiedGoogleAdminSession(currentUser)) {
+        throw new PaymentVerificationError(
+          'COURSE_UNAVAILABLE',
+          'This course is currently unavailable for new enrollments. Please contact support if you already paid.'
+        );
+      }
+      if (typeof courseData.priceInr !== 'number' || Math.abs(order.amountInr - courseData.priceInr) >= 0.01) {
+        logPaymentVerificationEvent({
+          stage: 'client_precheck_amount_mismatch',
+          code: 'AMOUNT_MISMATCH',
+          courseId: order.courseId,
+          orderId: order.id,
+          utrNumber: normalizedRef,
+          amountInr: order.amountInr,
+          expectedAmountInr: typeof courseData.priceInr === 'number' ? courseData.priceInr : undefined,
+        });
+        throw new PaymentVerificationError(
+          'AMOUNT_MISMATCH',
+          typeof courseData.priceInr === 'number'
+            ? `Course price mismatch: checkout shows ₹${order.amountInr.toLocaleString('en-IN')}, while the live course price is ₹${courseData.priceInr.toLocaleString('en-IN')}. Please refresh the page and try again (or contact support if you already paid).`
+            : 'Could not confirm the live course price. Please refresh the page and try again.',
+          { expectedAmountInr: typeof courseData.priceInr === 'number' ? courseData.priceInr : undefined }
+        );
+      }
+    }
+  } catch (err) {
+    if (err instanceof PaymentVerificationError) throw err;
+    const errCode = (err as { code?: string } | null)?.code || '';
+    const msg = err instanceof Error ? err.message.toLowerCase() : '';
+    if (errCode === 'permission-denied' || msg.includes('permission')) {
+      throw new PaymentVerificationError(
+        'COURSE_UNAVAILABLE',
+        'This course is currently unavailable for new enrollments. Please contact support if you already paid.'
+      );
+    }
+    if (msg.includes('network') || msg.includes('unavailable') || msg.includes('offline')) {
+      throw new PaymentVerificationError(
+        'API_FAILURE',
+        'Could not reach the database to verify live course pricing. Your payment has NOT been rejected — please check your internet connection and retry.'
+      );
     }
   }
 
+  // Pre-check caller's own orders and zero-PII paymentRefLocks to return accurate status messages
+  if (normalizedRef) {
+    try {
+      const ownOrdersSnap = await getDocs(
+        query(collection(db, 'orders'), where('userId', '==', order.userId), limit(50))
+      );
+      const matchedOwn = ownOrdersSnap.docs
+        .map((d) => d.data() as Order)
+        .find((o) => o.utrNumber === normalizedRef);
+      if (matchedOwn) {
+        if (matchedOwn.status === 'pending') {
+          throw new PaymentVerificationError(
+            'PENDING_VERIFICATION',
+            `You already submitted this UTR under Order ${matchedOwn.orderNumber}. It is currently pending admin verification — please do not submit it again.`,
+            { orderNumber: matchedOwn.orderNumber }
+          );
+        }
+        if (matchedOwn.status === 'rejected' || matchedOwn.status === 'failed') {
+          throw new PaymentVerificationError(
+            'REJECTED_UTR',
+            `Order ${matchedOwn.orderNumber} using this UTR was previously marked as ${matchedOwn.status}.${matchedOwn.rejectionReason ? ` Reason: ${matchedOwn.rejectionReason}` : ' Please contact support if you believe this was a mistake.'}`,
+            { orderNumber: matchedOwn.orderNumber }
+          );
+        }
+        throw new PaymentVerificationError(
+          'DUPLICATE_UTR',
+          `This UTR / Transaction ID has already been verified under your Order ${matchedOwn.orderNumber}.`,
+          { orderNumber: matchedOwn.orderNumber }
+        );
+      }
+    } catch (err) {
+      if (err instanceof PaymentVerificationError) throw err;
+      // Ignore query errors and continue to lock check
+    }
+
+    try {
+      const lockSnap = await getDoc(doc(db, 'paymentRefLocks', normalizedRef));
+      if (lockSnap.exists()) {
+        const lockStatus = String((lockSnap.data() as { status?: string }).status || 'pending');
+        if (lockStatus === 'pending') {
+          throw new PaymentVerificationError(
+            'PENDING_VERIFICATION',
+            'This UTR / Transaction ID has already been submitted and is currently pending admin verification. Please do not submit it again.'
+          );
+        }
+        if (lockStatus === 'rejected' || lockStatus === 'failed') {
+          throw new PaymentVerificationError(
+            'REJECTED_UTR',
+            'This UTR / Transaction ID was previously reviewed and rejected. Please double-check your payment receipt or contact support for assistance.'
+          );
+        }
+        throw new PaymentVerificationError(
+          'DUPLICATE_UTR',
+          'This UTR / Transaction ID has already been used for another order and cannot be submitted again. Contact support with your receipt if you need help.'
+        );
+      }
+    } catch (err) {
+      if (err instanceof PaymentVerificationError) throw err;
+      // Ignore permission-denied on lock lookup before updated rules are deployed
+    }
+  }
+
+  const now = order.createdAt || new Date().toISOString();
+  const safeOrder: Order = {
+    ...order,
+    userName: (order.userName || 'Learner').slice(0, 100),
+    userEmail: (order.userEmail || '').slice(0, 160),
+    courseTitle: (order.courseTitle || 'Course').slice(0, 140),
+    paymentNote: (order.paymentNote || '').slice(0, 240),
+    transactionRef: (order.transactionRef || normalizedRef || 'PENDING-VERIFICATION').slice(0, 120),
+    referralClickId: (order.referralClickId || '').slice(0, 128),
+    referralCode:
+      order.referralCode && /^[A-Z0-9]{4,20}$/.test(order.referralCode) ? order.referralCode : '',
+    ...(normalizedRef ? { utrNumber: normalizedRef } : {}),
+  };
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'orders', safeOrder.id), safeOrder);
+
+  // Atomically reserve unique UTR / Transaction ID + zero-PII status lock for manual payments
+  if (safeOrder.paymentMode === 'manual' && normalizedRef) {
+    batch.set(doc(db, 'paymentReferences', normalizedRef), {
+      ref: normalizedRef,
+      orderId: safeOrder.id,
+      orderNumber: safeOrder.orderNumber,
+      userId: safeOrder.userId,
+      courseId: safeOrder.courseId,
+      amountInr: safeOrder.amountInr,
+      status: 'pending',
+      createdAt: now,
+    });
+    batch.set(doc(db, 'paymentRefLocks', normalizedRef), {
+      ref: normalizedRef,
+      status: 'pending',
+      updatedAt: now,
+    });
+  }
+
+  // Only include affiliateOrders when referral code is verified active & not self-referral
   if (
-    order.affiliateId &&
-    order.referralCode &&
-    order.affiliateId !== order.userId
+    safeOrder.affiliateId &&
+    safeOrder.referralCode &&
+    safeOrder.affiliateId !== safeOrder.userId
   ) {
-    const codeRec = await fetchReferralCodeRecord(order.referralCode);
-    if (codeRec && codeRec.status === 'active' && codeRec.affiliateId === order.affiliateId) {
-      const now = order.createdAt || new Date().toISOString();
+    const codeRec = await fetchReferralCodeRecord(safeOrder.referralCode);
+    if (codeRec && codeRec.status === 'active' && codeRec.affiliateId === safeOrder.affiliateId) {
       const pendingAo: AffiliateOrder = {
-        id: order.id,
-        orderId: order.id,
-        orderNumber: order.orderNumber,
-        affiliateId: order.affiliateId,
-        referralCode: order.referralCode,
-        clickId: order.referralClickId || '',
-        referredUserId: order.userId,
-        referredUserName: (order.userName || 'Learner').slice(0, 100),
-        courseId: order.courseId,
-        courseTitle: (order.courseTitle || 'Course').slice(0, 140),
-        orderAmountInr: order.amountInr,
-        orderAmountUsd: order.amountUsd,
-        currency: order.currency,
+        id: safeOrder.id,
+        orderId: safeOrder.id,
+        orderNumber: safeOrder.orderNumber,
+        affiliateId: safeOrder.affiliateId,
+        referralCode: safeOrder.referralCode,
+        clickId: safeOrder.referralClickId || '',
+        referredUserId: safeOrder.userId,
+        referredUserName: (safeOrder.userName || 'Learner').slice(0, 100),
+        courseId: safeOrder.courseId,
+        courseTitle: (safeOrder.courseTitle || 'Course').slice(0, 140),
+        orderAmountInr: safeOrder.amountInr,
+        orderAmountUsd: safeOrder.amountUsd,
+        currency: safeOrder.currency,
         paymentStatus: 'pending',
         commissionRate: 0,
         commissionAmountInr: 0,
@@ -406,20 +607,164 @@ export async function createPendingOrderWithAffiliateTracking(order: Order): Pro
         createdAt: now,
         updatedAt: now,
       };
-      batch.set(doc(db, 'affiliateOrders', order.id), pendingAo);
+      batch.set(doc(db, 'affiliateOrders', safeOrder.id), pendingAo);
     }
   }
 
   try {
     await batch.commit();
   } catch (err) {
+    const errCode = (err as { code?: string } | null)?.code || '';
     const message = err instanceof Error ? err.message : String(err || '');
-    if (order.paymentMode === 'manual' && order.utrNumber && message.toLowerCase().includes('permission')) {
-      throw new Error(
-        'This Transaction ID / UTR has already been submitted or could not be verified. Please double-check your UTR or contact support.'
+    const lower = message.toLowerCase();
+
+    if (
+      errCode === 'unavailable' ||
+      errCode === 'deadline-exceeded' ||
+      errCode === 'internal' ||
+      lower.includes('network') ||
+      lower.includes('offline')
+    ) {
+      logPaymentVerificationEvent({
+        stage: 'batch_commit_api_failure',
+        code: 'API_FAILURE',
+        courseId: safeOrder.courseId,
+        orderId: safeOrder.id,
+        utrNumber: normalizedRef,
+        amountInr: safeOrder.amountInr,
+        reason: errCode || message.slice(0, 180),
+      });
+      throw new PaymentVerificationError(
+        'API_FAILURE',
+        'A network or database service error prevented saving your order. Your payment has NOT been rejected — please retry in a few seconds.'
       );
     }
-    handleFirestoreError(err, OperationType.CREATE, `orders/${order.id}`);
+
+    if (errCode === 'unauthenticated' || lower.includes('unauthenticated')) {
+      logPaymentVerificationEvent({
+        stage: 'batch_commit_unauthenticated',
+        code: 'AUTH_REQUIRED',
+        courseId: safeOrder.courseId,
+        orderId: safeOrder.id,
+        utrNumber: normalizedRef,
+        amountInr: safeOrder.amountInr,
+      });
+      throw new PaymentVerificationError(
+        'AUTH_REQUIRED',
+        'Your login session expired while submitting. Please sign in again and retry.'
+      );
+    }
+
+    if (safeOrder.paymentMode === 'manual' && normalizedRef && (errCode === 'permission-denied' || lower.includes('permission'))) {
+      // Diagnose post-failure cause accurately instead of returning a blanket error
+      try {
+        const lockSnap = await getDoc(doc(db, 'paymentRefLocks', normalizedRef));
+        if (lockSnap.exists()) {
+          const lockStatus = String((lockSnap.data() as { status?: string }).status || 'pending');
+          logPaymentVerificationEvent({
+            stage: 'batch_commit_race_duplicate',
+            code: lockStatus === 'pending' ? 'PENDING_VERIFICATION' : 'DUPLICATE_UTR',
+            courseId: safeOrder.courseId,
+            orderId: safeOrder.id,
+            utrNumber: normalizedRef,
+            amountInr: safeOrder.amountInr,
+            reason: `lock_status=${lockStatus}`,
+          });
+          if (lockStatus === 'pending') {
+            throw new PaymentVerificationError(
+              'PENDING_VERIFICATION',
+              'This UTR / Transaction ID has already been submitted and is currently pending admin verification. Please do not submit it again.'
+            );
+          }
+          if (lockStatus === 'rejected' || lockStatus === 'failed') {
+            throw new PaymentVerificationError(
+              'REJECTED_UTR',
+              'This UTR / Transaction ID was previously reviewed and rejected. Please contact support with your receipt if you need help.'
+            );
+          }
+          throw new PaymentVerificationError(
+            'DUPLICATE_UTR',
+            'This UTR / Transaction ID has already been used for another order and cannot be submitted again.'
+          );
+        }
+      } catch (diagErr) {
+        if (diagErr instanceof PaymentVerificationError) throw diagErr;
+      }
+
+      try {
+        const liveCourseSnap = await getDoc(doc(db, 'courses', safeOrder.courseId));
+        if (!liveCourseSnap.exists()) {
+          const starterPrice = getStarterCoursePriceInr(safeOrder.courseId);
+          if (starterPrice === null) {
+            logPaymentVerificationEvent({
+              stage: 'batch_commit_course_missing',
+              code: 'COURSE_UNAVAILABLE',
+              courseId: safeOrder.courseId,
+              orderId: safeOrder.id,
+              utrNumber: normalizedRef,
+              amountInr: safeOrder.amountInr,
+            });
+            throw new PaymentVerificationError(
+              'COURSE_UNAVAILABLE',
+              'This course is no longer available in the catalog. Please refresh the page or contact support.'
+            );
+          }
+          if (Math.abs(safeOrder.amountInr - starterPrice) >= 0.01) {
+            throw new PaymentVerificationError(
+              'AMOUNT_MISMATCH',
+              `Course price mismatch (expected ₹${starterPrice.toLocaleString('en-IN')}, submitted ₹${safeOrder.amountInr.toLocaleString('en-IN')}). Please refresh and retry.`,
+              { expectedAmountInr: starterPrice }
+            );
+          }
+        } else {
+          const livePrice = (liveCourseSnap.data() as { priceInr?: number }).priceInr;
+          if (typeof livePrice === 'number' && Math.abs(safeOrder.amountInr - livePrice) >= 0.01) {
+            logPaymentVerificationEvent({
+              stage: 'batch_commit_amount_mismatch',
+              code: 'AMOUNT_MISMATCH',
+              courseId: safeOrder.courseId,
+              orderId: safeOrder.id,
+              utrNumber: normalizedRef,
+              amountInr: safeOrder.amountInr,
+              expectedAmountInr: livePrice,
+            });
+            throw new PaymentVerificationError(
+              'AMOUNT_MISMATCH',
+              `Course price changed during checkout (expected ₹${livePrice.toLocaleString('en-IN')}, submitted ₹${safeOrder.amountInr.toLocaleString('en-IN')}). Please refresh and retry, or contact support if you already paid.`,
+              { expectedAmountInr: livePrice }
+            );
+          }
+        }
+      } catch (diagErr) {
+        if (diagErr instanceof PaymentVerificationError) throw diagErr;
+      }
+
+      // If course & price match and auth is valid, the remaining block is a legacy paymentReferences duplicate or rule denial
+      logPaymentVerificationEvent({
+        stage: 'batch_commit_permission_denied',
+        code: 'DUPLICATE_UTR',
+        courseId: safeOrder.courseId,
+        orderId: safeOrder.id,
+        utrNumber: normalizedRef,
+        amountInr: safeOrder.amountInr,
+        reason: errCode || message.slice(0, 180),
+      });
+      throw new PaymentVerificationError(
+        'DUPLICATE_UTR',
+        'This Transaction ID / UTR could not be accepted because it already exists in an earlier order or a verification rule blocked the request. Please do NOT pay again — double-check your UTR or contact support with your payment screenshot.'
+      );
+    }
+
+    logPaymentVerificationEvent({
+      stage: 'batch_commit_unexpected_error',
+      code: 'SUBMISSION_DENIED',
+      courseId: safeOrder.courseId,
+      orderId: safeOrder.id,
+      utrNumber: normalizedRef,
+      amountInr: safeOrder.amountInr,
+      reason: errCode || message.slice(0, 180),
+    });
+    handleFirestoreError(err, OperationType.CREATE, `orders/${safeOrder.id}`);
   }
 }
 
@@ -713,6 +1058,31 @@ export async function adminSettleOrderAndCommission(params: {
         updatedAt: now,
       });
       result.commissionUpdated = { id: order.id, status: nextComStatus, note };
+    }
+  }
+
+  // Keep payment reference status locks synchronized with admin settlement decisions
+  if (
+    order.paymentMode === 'manual' &&
+    order.utrNumber &&
+    (newStatus === 'paid' || newStatus === 'rejected' || newStatus === 'failed' || newStatus === 'refunded')
+  ) {
+    const refCheck = validateUtrNumber(order.utrNumber);
+    if (refCheck.valid && refCheck.normalized) {
+      const refId = refCheck.normalized;
+      try {
+        const refSnap = await getDoc(doc(db, 'paymentReferences', refId));
+        if (refSnap.exists()) {
+          batch.update(doc(db, 'paymentReferences', refId), { status: newStatus });
+        }
+      } catch {
+        // ignore if legacy ref doc is missing
+      }
+      batch.set(doc(db, 'paymentRefLocks', refId), {
+        ref: refId,
+        status: newStatus,
+        updatedAt: now,
+      });
     }
   }
 
