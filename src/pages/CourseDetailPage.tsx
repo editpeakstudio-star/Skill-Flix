@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -24,8 +24,17 @@ import {
 import { saveLastWatchedEpisode } from '../lib/watchProgress';
 import type { Course } from '../types';
 import { CourseArtwork } from '../components/CourseArtwork';
-import { EpisodeVideoPlayerModal } from '../components/EpisodeVideoPlayerModal';
-import { CheckoutPaymentModal } from '../components/CheckoutPaymentModal';
+
+const EpisodeVideoPlayerModal = lazy(() =>
+  import('../components/EpisodeVideoPlayerModal').then((m) => ({
+    default: m.EpisodeVideoPlayerModal,
+  }))
+);
+const CheckoutPaymentModal = lazy(() =>
+  import('../components/CheckoutPaymentModal').then((m) => ({
+    default: m.CheckoutPaymentModal,
+  }))
+);
 
 interface EpisodeCardProps {
   course: Course;
@@ -69,6 +78,8 @@ const EpisodeCard: React.FC<EpisodeCardProps> = ({
           <img
             src={thumb}
             alt={`${episode.episodeLabel} — ${episode.title}`}
+            loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setImgError(true)}
             className={`h-full w-full object-cover transition-transform duration-500 ${
@@ -525,29 +536,37 @@ export const CourseDetailPage: React.FC = () => {
         )}
       </section>
 
-      {/* Episode Video Player Modal */}
-      <EpisodeVideoPlayerModal
-        course={course}
-        episode={activeEpisode}
-        allEpisodes={episodes}
-        userId={currentUser?.uid || ''}
-        completedIds={completedSet}
-        canAccessAll={canAccessAll}
-        isEnrolled={isEnrolled}
-        isCompleted={activeEpisode ? completedSet.has(activeEpisode.id) : false}
-        onClose={handleClosePlayer}
-        onSelectEpisode={handleOpenEpisode}
-        onToggleComplete={isEnrolled ? toggleLessonComplete : undefined}
-        onRequestEnroll={handleEnrollClick}
-      />
+      {/* Episode Video Player Modal (loaded on demand) */}
+      {activeEpisode && (
+        <Suspense fallback={null}>
+          <EpisodeVideoPlayerModal
+            course={course}
+            episode={activeEpisode}
+            allEpisodes={episodes}
+            userId={currentUser?.uid || ''}
+            completedIds={completedSet}
+            canAccessAll={canAccessAll}
+            isEnrolled={isEnrolled}
+            isCompleted={completedSet.has(activeEpisode.id)}
+            onClose={handleClosePlayer}
+            onSelectEpisode={handleOpenEpisode}
+            onToggleComplete={isEnrolled ? toggleLessonComplete : undefined}
+            onRequestEnroll={handleEnrollClick}
+          />
+        </Suspense>
+      )}
 
-      {/* Payment Checkout Modal (Manual UPI & Automatic Gateway) */}
-      <CheckoutPaymentModal
-        open={checkoutOpen}
-        course={course}
-        onClose={() => setCheckoutOpen(false)}
-        onSuccess={() => navigate('/dashboard?tab=orders')}
-      />
+      {/* Payment Checkout Modal (loaded on demand) */}
+      {checkoutOpen && (
+        <Suspense fallback={null}>
+          <CheckoutPaymentModal
+            open={checkoutOpen}
+            course={course}
+            onClose={() => setCheckoutOpen(false)}
+            onSuccess={() => navigate('/dashboard?tab=orders')}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

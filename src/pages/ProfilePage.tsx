@@ -15,6 +15,7 @@ import {
   User as UserIcon,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { copyToClipboard } from '../lib/clipboard';
 import type { Currency } from '../types';
 
 export const ProfilePage: React.FC = () => {
@@ -103,12 +104,16 @@ export const ProfilePage: React.FC = () => {
     }
   };
 
-  const handleCopyReferral = () => {
+  const handleCopyReferral = async () => {
     if (!currentUser.referralCode) return;
-    navigator.clipboard?.writeText(currentUser.referralCode);
-    setCopiedCode(true);
-    notify('Referral code copied', currentUser.referralCode, 'info');
-    setTimeout(() => setCopiedCode(false), 1800);
+    const ok = await copyToClipboard(currentUser.referralCode);
+    if (ok) {
+      setCopiedCode(true);
+      notify('Referral code copied', currentUser.referralCode, 'info');
+      window.setTimeout(() => setCopiedCode(false), 1800);
+    } else {
+      notify('Copy failed', 'Please copy your referral code manually.', 'error');
+    }
   };
 
   const handleSignOut = async () => {
@@ -157,6 +162,8 @@ export const ProfilePage: React.FC = () => {
                 <img
                   src={currentUser.avatarUrl}
                   alt={currentUser.displayName}
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   onError={() => setAvatarError(true)}
                   className="h-16 w-16 shrink-0 rounded-2xl border border-cyan-300/35 object-cover shadow-[0_0_24px_rgba(6,182,212,0.25)] sm:h-20 sm:w-20"
@@ -231,6 +238,7 @@ export const ProfilePage: React.FC = () => {
                   id="profile-name"
                   type="text"
                   required
+                  maxLength={100}
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   className="mt-1.5 w-full rounded-2xl border border-white/[0.12] bg-[#070B14] px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
@@ -268,6 +276,7 @@ export const ProfilePage: React.FC = () => {
                   <input
                     id="profile-phone"
                     type="tel"
+                    maxLength={30}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="+91 98765 43210"
@@ -283,6 +292,7 @@ export const ProfilePage: React.FC = () => {
                 <input
                   id="profile-state"
                   type="text"
+                  maxLength={80}
                   value={stateRegion}
                   onChange={(e) => setStateRegion(e.target.value)}
                   placeholder="e.g. Maharashtra"
@@ -297,6 +307,7 @@ export const ProfilePage: React.FC = () => {
                 <textarea
                   id="profile-bio"
                   rows={4}
+                  maxLength={500}
                   value={bio}
                   onChange={(e) => setBio(e.target.value)}
                   placeholder="Share what skills or creator goals you are focusing on..."

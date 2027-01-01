@@ -15,6 +15,8 @@ export const CourseArtwork: React.FC<CourseArtworkProps> = ({ course, className 
         <img
           src={course.thumbnailUrl}
           alt={course.title}
+          loading="lazy"
+          decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setImgError(true)}
           className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"

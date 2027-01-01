@@ -177,6 +177,8 @@ export const CourseShowcaseCarousel: React.FC<CourseShowcaseCarouselProps> = ({ 
                     <img
                       src={course.thumbnailUrl}
                       alt={course.title}
+                      loading={idx === 0 ? 'eager' : 'lazy'}
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       draggable={false}
                       onError={() =>

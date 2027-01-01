@@ -502,9 +502,17 @@ export async function createGatewayOrder(payload: {
   currency: Currency;
   provider: PaymentGatewayProvider;
 }): Promise<CreateGatewayOrderResponse> {
+  const currentUser = auth?.currentUser;
+  if (!currentUser) {
+    throw new Error('Please sign in again before continuing with payment.');
+  }
+  const idToken = await currentUser.getIdToken();
   const res = await fetch('/api/payments/create-order', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
     body: JSON.stringify(payload),
   });
   const data = (await res.json().catch(() => ({}))) as {
@@ -536,9 +544,17 @@ export async function verifyGatewaySignature(payload: {
   gatewayPaymentId: string;
   gatewaySignature: string;
 }): Promise<{ verified: boolean; message?: string }> {
+  const currentUser = auth?.currentUser;
+  if (!currentUser) {
+    throw new Error('Please sign in again before verifying payment.');
+  }
+  const idToken = await currentUser.getIdToken();
   const res = await fetch('/api/payments/verify-signature', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
     body: JSON.stringify(payload),
   });
   const data = (await res.json().catch(() => ({}))) as {

@@ -10,7 +10,7 @@ import {
 } from '../lib/affiliateAttribution';
 import { fetchReferralCodeRecord } from '../lib/affiliateService';
 
-const INDIAN_STATES_AND_UTS = [
+const INDIAN_STATES = [
   'Andhra Pradesh',
   'Arunachal Pradesh',
   'Assam',
@@ -39,15 +39,7 @@ const INDIAN_STATES_AND_UTS = [
   'Uttar Pradesh',
   'Uttarakhand',
   'West Bengal',
-  'Andaman and Nicobar Islands',
-  'Chandigarh',
-  'Dadra and Nagar Haveli and Daman and Diu',
-  'Delhi',
-  'Jammu and Kashmir',
-  'Ladakh',
-  'Lakshadweep',
-  'Puducherry',
-  'Other / Outside India',
+  'Other',
 ];
 
 interface VerifiedReferralInfo {
@@ -64,6 +56,7 @@ export const RegisterPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [state, setState] = useState('');
+  const [customState, setCustomState] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -123,6 +116,8 @@ export const RegisterPage: React.FC = () => {
     const cleanEmail = email.trim();
     const cleanPhone = phone.trim();
     const cleanState = state.trim();
+    const cleanCustomState = customState.trim();
+    const resolvedState = cleanState === 'Other' ? cleanCustomState : cleanState;
 
     if (!cleanName) {
       setError('Please enter your full name.');
@@ -140,6 +135,10 @@ export const RegisterPage: React.FC = () => {
       setError('Please select your state.');
       return;
     }
+    if (cleanState === 'Other' && !cleanCustomState) {
+      setError('Please enter your state or region name.');
+      return;
+    }
     if (password.length < 6) {
       setError('Password must be at least 6 characters.');
       return;
@@ -151,7 +150,7 @@ export const RegisterPage: React.FC = () => {
 
     setSubmitting(true);
     try {
-      await register(cleanName, cleanEmail, password, cleanPhone, cleanState);
+      await register(cleanName, cleanEmail, password, cleanPhone, resolvedState);
       navigate('/dashboard', { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to create account.');
@@ -304,7 +303,13 @@ export const RegisterPage: React.FC = () => {
                 id="reg-state"
                 required
                 value={state}
-                onChange={(e) => setState(e.target.value)}
+                onChange={(e) => {
+                  const nextState = e.target.value;
+                  setState(nextState);
+                  if (nextState !== 'Other') {
+                    setCustomState('');
+                  }
+                }}
                 className={`mt-1.5 w-full rounded-2xl border border-purple-200 bg-[#FBF9FF] px-4 py-2.5 text-sm focus:border-[#7B1FFE] focus:outline-none ${
                   state ? 'text-[#0E0A1F]' : 'text-slate-400'
                 }`}
@@ -312,7 +317,7 @@ export const RegisterPage: React.FC = () => {
                 <option value="" disabled>
                   Select State
                 </option>
-                {INDIAN_STATES_AND_UTS.map((st) => (
+                {INDIAN_STATES.map((st) => (
                   <option key={st} value={st} className="text-[#0E0A1F]">
                     {st}
                   </option>
@@ -320,6 +325,24 @@ export const RegisterPage: React.FC = () => {
               </select>
             </div>
           </div>
+
+          {state === 'Other' && (
+            <div>
+              <label htmlFor="reg-custom-state" className="block text-xs font-semibold text-slate-700">
+                Enter Your State / Region
+              </label>
+              <input
+                id="reg-custom-state"
+                type="text"
+                required
+                maxLength={80}
+                value={customState}
+                onChange={(e) => setCustomState(e.target.value)}
+                placeholder="Please enter your state or region name"
+                className="mt-1.5 w-full rounded-2xl border border-purple-200 bg-[#FBF9FF] px-4 py-2.5 text-sm text-[#0E0A1F] placeholder:text-slate-400 focus:border-[#7B1FFE] focus:outline-none"
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>

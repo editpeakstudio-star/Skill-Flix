@@ -76,6 +76,8 @@ export const AdminWebsiteContent: React.FC<AdminWebsiteContentProps> = ({ onActi
         announcementBanner: settingsDraft.announcementBanner.trim(),
       });
       onActivity?.('Updated website settings', `Saved general settings & announcement banner.`);
+    } catch (err) {
+      notify('Save failed', err instanceof Error ? err.message : 'Unable to save website settings.', 'error');
     } finally {
       setSaving(false);
     }
@@ -97,24 +99,36 @@ export const AdminWebsiteContent: React.FC<AdminWebsiteContentProps> = ({ onActi
       active: true,
     };
     const nextList = [...banners, nextBanner].slice(0, 10);
-    await updateSettings({ banners: nextList });
-    onActivity?.('Added promo banner', nextBanner.title);
-    setBannerTitle('');
-    setBannerSubtitle('');
-    setBannerCtaLabel('Explore Packages');
-    setBannerCtaUrl('/courses');
+    try {
+      await updateSettings({ banners: nextList });
+      onActivity?.('Added promo banner', nextBanner.title);
+      setBannerTitle('');
+      setBannerSubtitle('');
+      setBannerCtaLabel('Explore Packages');
+      setBannerCtaUrl('/courses');
+    } catch (err) {
+      notify('Banner save failed', err instanceof Error ? err.message : 'Unable to add banner.', 'error');
+    }
   };
 
   const handleToggleBanner = async (id: string) => {
     const nextList = banners.map((b) => (b.id === id ? { ...b, active: !b.active } : b));
-    await updateSettings({ banners: nextList });
-    onActivity?.('Toggled banner visibility', `Updated promotional banner status.`);
+    try {
+      await updateSettings({ banners: nextList });
+      onActivity?.('Toggled banner visibility', `Updated promotional banner status.`);
+    } catch (err) {
+      notify('Banner update failed', err instanceof Error ? err.message : 'Unable to update banner.', 'error');
+    }
   };
 
   const handleDeleteBanner = async (id: string) => {
     const nextList = banners.filter((b) => b.id !== id);
-    await updateSettings({ banners: nextList });
-    onActivity?.('Removed promo banner', `Deleted promotional banner.`);
+    try {
+      await updateSettings({ banners: nextList });
+      onActivity?.('Removed promo banner', `Deleted promotional banner.`);
+    } catch (err) {
+      notify('Banner delete failed', err instanceof Error ? err.message : 'Unable to remove banner.', 'error');
+    }
   };
 
   const handleAddTestimonial = async (e: React.FormEvent) => {
@@ -137,19 +151,27 @@ export const AdminWebsiteContent: React.FC<AdminWebsiteContentProps> = ({ onActi
       initials: initials || 'SF',
     };
     const nextList = [...testimonials, nextItem].slice(0, 20);
-    await updateSettings({ testimonials: nextList });
-    onActivity?.('Added testimonial', nextItem.name);
-    setTestName('');
-    setTestLocation('');
-    setTestCourse('');
-    setTestQuote('');
-    setTestRating(5);
+    try {
+      await updateSettings({ testimonials: nextList });
+      onActivity?.('Added testimonial', nextItem.name);
+      setTestName('');
+      setTestLocation('');
+      setTestCourse('');
+      setTestQuote('');
+      setTestRating(5);
+    } catch (err) {
+      notify('Testimonial save failed', err instanceof Error ? err.message : 'Unable to add testimonial.', 'error');
+    }
   };
 
   const handleDeleteTestimonial = async (id: string) => {
     const nextList = testimonials.filter((t) => t.id !== id);
-    await updateSettings({ testimonials: nextList });
-    onActivity?.('Deleted testimonial', `Updated student stories list.`);
+    try {
+      await updateSettings({ testimonials: nextList });
+      onActivity?.('Deleted testimonial', `Updated student stories list.`);
+    } catch (err) {
+      notify('Delete failed', err instanceof Error ? err.message : 'Unable to remove testimonial.', 'error');
+    }
   };
 
   const handleAddFaq = async (e: React.FormEvent) => {
@@ -161,16 +183,24 @@ export const AdminWebsiteContent: React.FC<AdminWebsiteContentProps> = ({ onActi
       a: faqA.trim(),
     };
     const nextList = [...faqs, nextItem].slice(0, 30);
-    await updateSettings({ faqs: nextList });
-    onActivity?.('Added FAQ item', nextItem.q);
-    setFaqQ('');
-    setFaqA('');
+    try {
+      await updateSettings({ faqs: nextList });
+      onActivity?.('Added FAQ item', nextItem.q);
+      setFaqQ('');
+      setFaqA('');
+    } catch (err) {
+      notify('FAQ save failed', err instanceof Error ? err.message : 'Unable to add FAQ item.', 'error');
+    }
   };
 
   const handleDeleteFaq = async (id: string) => {
     const nextList = faqs.filter((f) => f.id !== id);
-    await updateSettings({ faqs: nextList });
-    onActivity?.('Deleted FAQ item', `Updated homepage FAQ list.`);
+    try {
+      await updateSettings({ faqs: nextList });
+      onActivity?.('Deleted FAQ item', `Updated homepage FAQ list.`);
+    } catch (err) {
+      notify('Delete failed', err instanceof Error ? err.message : 'Unable to remove FAQ item.', 'error');
+    }
   };
 
   return (

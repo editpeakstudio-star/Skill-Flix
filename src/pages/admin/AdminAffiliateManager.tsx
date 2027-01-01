@@ -13,6 +13,7 @@ import {
 import { useApp } from '../../context/AppContext';
 import { CourseArtwork } from '../../components/CourseArtwork';
 import { buildReferralUrl } from '../../lib/affiliateAttribution';
+import { copyToClipboard } from '../../lib/clipboard';
 import {
   adminLoadAffiliateSystemData,
   adminRecordPayout,
@@ -661,9 +662,13 @@ export const AdminAffiliateManager: React.FC = () => {
                               </span>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  navigator.clipboard?.writeText(row.referralUrl);
-                                  notify('Referral link copied', row.referralUrl, 'info');
+                                onClick={async () => {
+                                  const ok = await copyToClipboard(row.referralUrl);
+                                  if (ok) {
+                                    notify('Referral link copied', row.referralUrl, 'info');
+                                  } else {
+                                    notify('Copy failed', 'Please copy the referral link manually.', 'error');
+                                  }
                                 }}
                                 aria-label={`Copy link for ${a.referralCode}`}
                                 className="rounded p-0.5 text-slate-400 hover:text-[#7B1FFE]"

@@ -92,20 +92,6 @@
   color: transparent;
 }
 
-.glass-light {
-  background: rgba(255, 255, 255, 0.82);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(123, 31, 254, 0.12);
-}
-
-.glass-dark {
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-}
-
 .shadow-violet-glow {
   box-shadow: 0 12px 32px -8px rgba(123, 31, 254, 0.5);
 }

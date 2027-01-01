@@ -4,20 +4,21 @@ import {
   BarChart3,
   BookOpen,
   ChevronRight,
-  Compass,
+  Film,
   Headphones,
-  HelpCircle,
   Home,
+  Info,
   LayoutDashboard,
   Link2,
-  LogIn,
   LogOut,
+  Mail,
   Menu,
   Settings,
   ShieldCheck,
   Trophy,
   User,
-  UserPlus,
+  Video,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -33,13 +34,20 @@ const DESKTOP_LINKS = [
   { to: '/contact', label: 'Contact' },
 ];
 
-const GUEST_DRAWER_ITEMS = [
-  { to: '/', label: 'Home', icon: Home, end: true, accent: 'lavender' as const },
-  { to: '/courses', label: 'Explore Courses', icon: Compass, accent: 'blue' as const },
-  { to: '/register', label: 'Create Account', icon: UserPlus, highlight: true, accent: 'violet' as const },
-  { to: '/login', label: 'Login', icon: LogIn, accent: 'blue' as const },
-  { to: '/leaderboard', label: 'Leaderboard', icon: Trophy, accent: 'lavender' as const },
-  { to: '/contact', label: 'Help & Support', icon: HelpCircle, accent: 'violet' as const },
+const GUEST_DRAWER_ITEMS: ReadonlyArray<{
+  to: string;
+  label: string;
+  icon: typeof Home;
+  end?: boolean;
+  highlight?: boolean;
+  accent: keyof typeof ICON_ACCENTS;
+}> = [
+  { to: '/', label: 'HOME', icon: Home, end: true, accent: 'lavender' },
+  { to: '/courses/editing-pro', label: 'EDITING', icon: Film, accent: 'blue' },
+  { to: '/courses/content-creation', label: 'CONTENT CREATION', icon: Video, accent: 'violet' },
+  { to: '/about', label: 'ABOUT US', icon: Info, accent: 'blue' },
+  { to: '/income-sources', label: 'INCOME SOURCES', icon: Wallet, accent: 'lavender' },
+  { to: '/contact', label: 'CONTACT US', icon: Mail, accent: 'violet' },
 ];
 
 const AUTH_DRAWER_ITEMS = [
@@ -182,7 +190,7 @@ export const Navbar: React.FC = () => {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-white/[0.1] bg-[#160434]/90 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-white/[0.08] bg-gradient-to-r from-[#020817]/95 via-[#06132F]/95 to-[#020817]/95 backdrop-blur-xl">
         <div className="mx-auto flex h-[68px] max-w-7xl items-center justify-between gap-2 sm:gap-4 px-3 sm:px-8">
           {/* Left group: Mobile Hamburger (far left) + Brand mark */}
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">

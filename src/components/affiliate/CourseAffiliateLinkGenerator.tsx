@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { buildCourseReferralUrl } from '../../lib/affiliateAttribution';
+import { copyToClipboard } from '../../lib/clipboard';
 import { formatMoney } from '../../lib/dataService';
 import { CourseArtwork } from '../CourseArtwork';
 import type { Affiliate } from '../../types';
@@ -55,26 +56,14 @@ export const CourseAffiliateLinkGenerator: React.FC<CourseAffiliateLinkGenerator
 
   const copyCourseUrl = async (courseId: string, courseUrl: string) => {
     if (!courseUrl) return;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(courseUrl);
-      } else {
-        const el = document.createElement('textarea');
-        el.value = courseUrl;
-        el.setAttribute('readonly', '');
-        el.style.position = 'fixed';
-        el.style.opacity = '0';
-        document.body.appendChild(el);
-        el.select();
-        document.execCommand('copy');
-        document.body.removeChild(el);
-      }
+    const ok = await copyToClipboard(courseUrl);
+    if (ok) {
       setCopiedCourseId(courseId);
       notify('Affiliate link copied successfully!', courseUrl, 'success');
       window.setTimeout(() => {
         setCopiedCourseId((prev) => (prev === courseId ? '' : prev));
       }, 2500);
-    } catch {
+    } else {
       notify('Copy failed', 'Please copy the course link manually.', 'error');
     }
   };

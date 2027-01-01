@@ -83,6 +83,7 @@ export const AdminUsersManager: React.FC<AdminUsersManagerProps> = ({
     updateUserRole,
     updateUserStatus,
     updateUserCourses,
+    notify,
   } = useApp();
 
   const [search, setSearch] = useState(initialSearch);
@@ -183,6 +184,8 @@ export const AdminUsersManager: React.FC<AdminUsersManagerProps> = ({
         `${hasAccess ? 'Revoked' : 'Granted'} course access`,
         `${user.displayName} · ${courseTitle}`
       );
+    } catch (err) {
+      notify('Update failed', err instanceof Error ? err.message : 'Unable to update course access.', 'error');
     } finally {
       setBusyCourseKey(null);
     }
@@ -195,6 +198,8 @@ export const AdminUsersManager: React.FC<AdminUsersManagerProps> = ({
     try {
       await updateUserStatus(user.uid, nextStatus);
       onActivity(`Account ${nextStatus}: ${user.displayName}`, user.email);
+    } catch (err) {
+      notify('Status update failed', err instanceof Error ? err.message : 'Unable to update user status.', 'error');
     } finally {
       setBusyStatusUserId(null);
     }
@@ -207,6 +212,8 @@ export const AdminUsersManager: React.FC<AdminUsersManagerProps> = ({
       await updateUserRole(user.uid, nextRole);
       onActivity(`Changed role: ${user.displayName}`, `Set role to ${nextRole}`);
       setRoleMenuUserId(null);
+    } catch (err) {
+      notify('Role update failed', err instanceof Error ? err.message : 'Unable to change user role.', 'error');
     } finally {
       setBusyRoleUserId(null);
     }
@@ -429,6 +436,8 @@ export const AdminUsersManager: React.FC<AdminUsersManagerProps> = ({
                         <img
                           src={u.avatarUrl}
                           alt={u.displayName}
+                          loading="lazy"
+                          decoding="async"
                           className="h-12 w-12 shrink-0 rounded-2xl object-cover ring-2 ring-cyan-500/30"
                         />
                       ) : (

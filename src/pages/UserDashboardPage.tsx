@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { formatMoney } from '../lib/dataService';
+import { copyToClipboard } from '../lib/clipboard';
 import { isSafeUrl } from '../lib/firebase';
 import { flattenCourseEpisodes } from '../lib/videoUtils';
 import { CourseArtwork } from '../components/CourseArtwork';
@@ -170,14 +171,20 @@ export const UserDashboardPage: React.FC = () => {
         phone: phone.trim(),
         bio: bio.trim(),
       });
+    } catch (err) {
+      notify('Update failed', err instanceof Error ? err.message : 'Unable to save profile.', 'error');
     } finally {
       setSavingProfile(false);
     }
   };
 
-  const copyReferral = () => {
-    navigator.clipboard?.writeText(currentUser.referralCode);
-    notify('Referral code copied', currentUser.referralCode, 'info');
+  const copyReferral = async () => {
+    const ok = await copyToClipboard(currentUser.referralCode);
+    if (ok) {
+      notify('Referral code copied', currentUser.referralCode, 'info');
+    } else {
+      notify('Copy failed', 'Please copy your referral code manually.', 'error');
+    }
   };
 
   return (
@@ -730,6 +737,7 @@ export const UserDashboardPage: React.FC = () => {
               <input
                 type="text"
                 required
+                maxLength={100}
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 className="mt-1.5 w-full rounded-2xl border border-white/[0.12] bg-[#070B14] px-4 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
@@ -748,6 +756,7 @@ export const UserDashboardPage: React.FC = () => {
               <label className="block text-xs font-semibold text-slate-300">Phone Number</label>
               <input
                 type="tel"
+                maxLength={30}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 className="mt-1.5 w-full rounded-2xl border border-white/[0.12] bg-[#070B14] px-4 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
@@ -757,6 +766,7 @@ export const UserDashboardPage: React.FC = () => {
               <label className="block text-xs font-semibold text-slate-300">Short Bio</label>
               <textarea
                 rows={4}
+                maxLength={500}
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
                 placeholder="Share what skills you are focusing on..."

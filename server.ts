@@ -412,7 +412,7 @@ function detectAllowedImageFormat(buf: Buffer): { mime: string; ext: string } | 
   ) {
     return { mime: 'image/webp', ext: 'webp' };
   }
-  return { mime: 'image/jpeg', ext: 'jpg' };
+  return null;
 }
 
 function getGatewayEnv() {
@@ -943,7 +943,7 @@ async function startServer() {
   app.post(
     '/api/payments/upload-screenshot',
     express.raw({
-      type: ['image/jpeg', 'image/png', 'application/octet-stream'],
+      type: ['image/jpeg', 'image/png', 'image/webp', 'application/octet-stream'],
       limit: '5mb',
     }),
     async (req: Request, res: Response) => {
@@ -1014,7 +1014,11 @@ async function startServer() {
           formData.append('signature', signature);
 
           cldRes = await fetch(uploadUrl, { method: 'POST', body: formData });
-          cldData = (await cldRes.json().catch(() => ({}))) as any;
+          cldData = (await cldRes.json().catch(() => ({}))) as {
+            secure_url?: string;
+            public_id?: string;
+            error?: { message?: string };
+          };
         }
 
         if (!cloudinary.apiSecret || !cldRes || !cldRes.ok || !cldData.secure_url) {
@@ -1026,7 +1030,11 @@ async function startServer() {
           formDataUnsigned.append('folder', userFolder);
 
           cldRes = await fetch(uploadUrl, { method: 'POST', body: formDataUnsigned });
-          cldData = (await cldRes.json().catch(() => ({}))) as any;
+          cldData = (await cldRes.json().catch(() => ({}))) as {
+            secure_url?: string;
+            public_id?: string;
+            error?: { message?: string };
+          };
         }
 
         if (!cldRes.ok || !cldData.secure_url || !cldData.public_id) {
@@ -1058,8 +1066,21 @@ async function startServer() {
     }
   );
 
-  // 2. Create real payment gateway order (strictly server-side; never fakes success)
+  // 2. Create real payment gateway order (authenticated + server-side price verification; never fakes success)
   app.post('/api/payments/create-order', async (req: Request, res: Response) => {
+    const authHeader = req.get('authorization') || '';
+    const verifiedUser = await verifyFirebaseBearerToken(authHeader);
+    if (!verifiedUser) {
+      logPaymentEvent('warn', 'gateway_create_order_auth_failed', {
+        code: 'AUTH_REQUIRED',
+      });
+      res.status(401).json({
+        code: 'AUTH_REQUIRED',
+        error: 'Authentication required. Please sign in before starting automatic checkout.',
+      });
+      return;
+    }
+
     const env = getGatewayEnv();
     if (!env.configured) {
       res.status(503).json({
@@ -1090,19 +1111,68 @@ async function startServer() {
       res.status(400).json({ error: 'Invalid courseId.' });
       return;
     }
-    if (!Number.isFinite(amountInr) || amountInr <= 0 || amountInr > 500000) {
-      res.status(400).json({ error: 'Invalid payment amount.' });
-      return;
-    }
-
-    // Amount in smallest unit (paise for INR)
-    const amountSubunits = Math.round(amountInr * 100);
     if (currency !== 'INR') {
       res.status(400).json({
         error: 'Automated Razorpay checkout is currently configured for INR payments only. Please switch currency to INR or use Manual UPI.',
       });
       return;
     }
+    if (!Number.isFinite(amountInr) || amountInr <= 0 || amountInr > 500000) {
+      res.status(400).json({ error: 'Invalid payment amount.' });
+      return;
+    }
+
+    let livePriceInr: number | null = null;
+    try {
+      const courseRes = await fetchFirestoreDocument('courses', courseId, authHeader);
+      if (courseRes.status === 404) {
+        livePriceInr = Object.prototype.hasOwnProperty.call(STARTER_COURSE_PRICES_INR, courseId)
+          ? STARTER_COURSE_PRICES_INR[courseId]
+          : null;
+        if (livePriceInr === null) {
+          res.status(404).json({ error: 'Selected course was not found in the catalog.' });
+          return;
+        }
+      } else if (courseRes.status === 403) {
+        res.status(409).json({ error: 'This course is currently unavailable for enrollment.' });
+        return;
+      } else if (courseRes.status !== 200 || !courseRes.data) {
+        res.status(502).json({ error: 'Unable to verify live course pricing right now. Please try again.' });
+        return;
+      } else {
+        const published = courseRes.data.published?.booleanValue;
+        if (published === false && !isVerifiedAdminEmail(verifiedUser.email)) {
+          res.status(409).json({ error: 'This course is currently unavailable for enrollment.' });
+          return;
+        }
+        livePriceInr = parseFirestoreNumber(courseRes.data.priceInr);
+      }
+    } catch {
+      res.status(502).json({ error: 'Unable to verify live course pricing right now. Please try again.' });
+      return;
+    }
+
+    if (livePriceInr === null || Math.abs(amountInr - livePriceInr) >= 0.01) {
+      logPaymentEvent('warn', 'gateway_create_order_amount_mismatch', {
+        userId: verifiedUser.uid,
+        orderId,
+        courseId,
+        submittedAmountInr: amountInr,
+        expectedAmountInr: livePriceInr,
+        code: 'AMOUNT_MISMATCH',
+      });
+      res.status(409).json({
+        code: 'AMOUNT_MISMATCH',
+        error:
+          livePriceInr !== null
+            ? `Course price mismatch: checkout shows ₹${amountInr.toLocaleString('en-IN')}, while the live course price is ₹${livePriceInr.toLocaleString('en-IN')}. Please refresh the page and try again.`
+            : 'Could not verify the exact course price. Please refresh the page and try again.',
+      });
+      return;
+    }
+
+    // Amount in smallest unit (paise for INR), derived from verified server price
+    const amountSubunits = Math.round(livePriceInr * 100);
 
     try {
       const authHeader = `Basic ${Buffer.from(`${env.keyId}:${env.keySecret}`).toString('base64')}`;
@@ -1119,6 +1189,7 @@ async function startServer() {
           notes: {
             skillflix_order_id: orderId,
             skillflix_course_id: courseId,
+            skillflix_user_id: verifiedUser.uid,
           },
         }),
       });
@@ -1132,9 +1203,10 @@ async function startServer() {
 
       if (!rzpRes.ok || !rzpData.id) {
         logPaymentEvent('error', 'gateway_create_order_rejected', {
+          userId: verifiedUser.uid,
           orderId,
           courseId,
-          amountInr,
+          amountInr: livePriceInr,
           httpStatus: rzpRes.status,
           code: 'GATEWAY_ERROR',
           reason: rzpData.error?.description || 'order_creation_rejected',
@@ -1149,9 +1221,10 @@ async function startServer() {
       }
 
       logPaymentEvent('info', 'gateway_create_order_ok', {
+        userId: verifiedUser.uid,
         orderId,
         courseId,
-        amountInr,
+        amountInr: livePriceInr,
         gatewayOrderId: rzpData.id,
       });
 
@@ -1164,9 +1237,10 @@ async function startServer() {
       });
     } catch (err) {
       logPaymentEvent('error', 'gateway_create_order_exception', {
+        userId: verifiedUser.uid,
         orderId,
         courseId,
-        amountInr,
+        amountInr: livePriceInr,
         code: 'API_FAILURE',
         reason: err instanceof Error ? err.message : 'network_error',
       });
@@ -1178,10 +1252,24 @@ async function startServer() {
   });
 
   // 3. Cryptographic HMAC-SHA256 payment signature verification
-  app.post('/api/payments/verify-signature', (req: Request, res: Response) => {
+  app.post('/api/payments/verify-signature', async (req: Request, res: Response) => {
+    const verifiedUser = await verifyFirebaseBearerToken(req.get('authorization') || '');
+    if (!verifiedUser) {
+      logPaymentEvent('warn', 'gateway_verify_signature_auth_failed', {
+        code: 'AUTH_REQUIRED',
+      });
+      res.status(401).json({
+        verified: false,
+        code: 'AUTH_REQUIRED',
+        error: 'Authentication required. Please sign in before verifying payment.',
+      });
+      return;
+    }
+
     const env = getGatewayEnv();
     if (!env.configured) {
       logPaymentEvent('warn', 'gateway_verify_signature_not_configured', {
+        userId: verifiedUser.uid,
         code: 'API_NOT_CONFIGURED',
       });
       res.status(503).json({
@@ -1205,6 +1293,7 @@ async function startServer() {
 
     if (!gatewayOrderId || !gatewayPaymentId || !gatewaySignature) {
       logPaymentEvent('warn', 'gateway_verify_signature_missing_params', {
+        userId: verifiedUser.uid,
         orderId,
         code: 'MISSING_PARAMS',
       });
@@ -1219,6 +1308,7 @@ async function startServer() {
 
     if (!safeCompareHex(expected, gatewaySignature)) {
       logPaymentEvent('warn', 'gateway_verify_signature_invalid', {
+        userId: verifiedUser.uid,
         orderId,
         gatewayOrderId,
         refMasked: maskRef(gatewayPaymentId),
@@ -1233,6 +1323,7 @@ async function startServer() {
     }
 
     logPaymentEvent('info', 'gateway_verify_signature_ok', {
+      userId: verifiedUser.uid,
       orderId,
       gatewayOrderId,
       refMasked: maskRef(gatewayPaymentId),
@@ -1417,7 +1508,17 @@ if (typeof customElements !== 'undefined' && !customElements.get('vite-error-ove
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
     app.get('*', (req: Request, res: Response) => {
       if (req.path.startsWith('/api/')) {
         res.status(404).json({ error: 'API route not found.' });

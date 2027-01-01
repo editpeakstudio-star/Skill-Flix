@@ -12,7 +12,7 @@ import type {
 
 // Exact generated studio asset paths
 export const ASSETS = {
-  heroCreator: '/src/assets/images/hero_creator_cutout.png',
+  heroCreator: '/src/assets/images/hero_creator_cutout_v3.png',
   heroStudio: '/src/assets/images/hero_skillflix_studio_1798578836388.jpg',
   skillsPro: '/src/assets/images/course_skills_pro_1798578836991.jpg',
   editingPro: '/src/assets/images/editing_pro_cover_1798740498744.jpg',

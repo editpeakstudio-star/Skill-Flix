@@ -17,8 +17,8 @@ export const Logo: React.FC<LogoProps> = ({
 }) => {
   const iconSize = size === 'sm' ? 'h-8 w-8' : size === 'lg' ? 'h-11 w-11' : 'h-9 w-9';
   const textSize = size === 'sm' ? 'text-base' : size === 'lg' ? 'text-2xl' : hideIconOnMobile ? 'text-[1.08rem] min-[375px]:text-[1.22rem]' : 'text-[1.22rem]';
-  const primaryText = variant === 'dark' ? 'text-white' : 'text-[#0E0A1F]';
-  const flixClass = variant === 'dark' ? 'text-brand-light-gradient' : 'text-brand-gradient';
+  const primaryText = variant === 'dark' ? 'text-[#FFFFFF]' : 'text-[#0E0A1F]';
+  const flixClass = 'text-[#168DFF]';
   const taglineColor = variant === 'dark' ? 'text-purple-200/80' : 'text-slate-500';
 
   return (

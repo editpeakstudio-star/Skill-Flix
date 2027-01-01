@@ -114,6 +114,7 @@ export const ContactPage: React.FC = () => {
                       <input
                         type="text"
                         required
+                        maxLength={100}
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="Your full name"
@@ -125,6 +126,7 @@ export const ContactPage: React.FC = () => {
                       <input
                         type="email"
                         required
+                        maxLength={160}
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="you@example.com"
@@ -137,6 +139,7 @@ export const ContactPage: React.FC = () => {
                       <label className="block text-xs font-semibold text-slate-700">Phone / WhatsApp</label>
                       <input
                         type="tel"
+                        maxLength={30}
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="+91 98XXXXXXXX"
@@ -147,6 +150,7 @@ export const ContactPage: React.FC = () => {
                       <label className="block text-xs font-semibold text-slate-700">Subject</label>
                       <input
                         type="text"
+                        maxLength={150}
                         value={subject}
                         onChange={(e) => setSubject(e.target.value)}
                         placeholder="Course upgrade, certificate, etc."
@@ -159,6 +163,7 @@ export const ContactPage: React.FC = () => {
                     <textarea
                       required
                       rows={5}
+                      maxLength={2000}
                       value={message}
                       onChange={(e) => setMessage(e.target.value)}
                       placeholder="How can our team help you?"

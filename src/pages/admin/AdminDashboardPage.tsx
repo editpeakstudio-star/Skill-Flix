@@ -526,17 +526,21 @@ export const AdminDashboardPage: React.FC = () => {
       .split(',')
       .map((t) => t.trim())
       .filter(Boolean);
-    if (editingCat) {
-      await updateCategory(editingCat.id, newCatName, newCatDesc, topicsList);
-      recordActivity('category', `Updated category: ${newCatName.trim()}`, 'Updated category details');
-      setEditingCat(null);
-    } else {
-      await createCategory(newCatName, newCatDesc, topicsList);
-      recordActivity('category', `Added category: ${newCatName.trim()}`, 'Created new category');
+    try {
+      if (editingCat) {
+        await updateCategory(editingCat.id, newCatName, newCatDesc, topicsList);
+        recordActivity('category', `Updated category: ${newCatName.trim()}`, 'Updated category details');
+        setEditingCat(null);
+      } else {
+        await createCategory(newCatName, newCatDesc, topicsList);
+        recordActivity('category', `Added category: ${newCatName.trim()}`, 'Created new category');
+      }
+      setNewCatName('');
+      setNewCatDesc('');
+      setNewCatTopics('');
+    } catch (err) {
+      notify('Category save failed', err instanceof Error ? err.message : 'Unable to save category.', 'error');
     }
-    setNewCatName('');
-    setNewCatDesc('');
-    setNewCatTopics('');
   };
 
   const handleOrderStatusChange = async (
@@ -560,6 +564,8 @@ export const AdminDashboardPage: React.FC = () => {
         setReviewOrder(null);
         setRejectReasonDraft('');
       }
+    } catch (err) {
+      notify('Order update failed', err instanceof Error ? err.message : 'Unable to update order status.', 'error');
     } finally {
       setVerifyingOrderId(null);
     }
@@ -581,6 +587,8 @@ export const AdminDashboardPage: React.FC = () => {
         `${accessDraftIds.length} package(s) unlocked`
       );
       setManagingUser(null);
+    } catch (err) {
+      notify('Access update failed', err instanceof Error ? err.message : 'Unable to update course access.', 'error');
     } finally {
       setSavingAccess(false);
     }
@@ -1904,6 +1912,8 @@ export const AdminDashboardPage: React.FC = () => {
                                           <img
                                             src={ord.screenshotUrl}
                                             alt={`Receipt ${ord.orderNumber}`}
+                                            loading="lazy"
+                                            decoding="async"
                                             referrerPolicy="no-referrer"
                                             className="h-8 w-8 object-cover"
                                           />
@@ -2119,6 +2129,8 @@ export const AdminDashboardPage: React.FC = () => {
                   <img
                     src={reviewOrder.screenshotUrl}
                     alt={`Payment receipt for ${reviewOrder.orderNumber}`}
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="max-h-72 w-full rounded-lg bg-slate-900 object-contain"
                   />

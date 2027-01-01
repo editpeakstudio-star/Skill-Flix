@@ -122,30 +122,35 @@ export const HomePage: React.FC = () => {
           </defs>
         </svg>
 
-        <div className="relative z-10 mx-auto flex max-w-4xl flex-col items-center px-5 pb-14 pt-12 text-center sm:px-8 sm:pb-16 sm:pt-16 lg:pb-20 lg:pt-20">
+        <div className="relative z-10 mx-auto flex max-w-4xl flex-col items-center px-5 pb-6 pt-12 text-center sm:px-8 sm:pb-8 sm:pt-16 lg:pb-10 lg:pt-20">
           {/* Central Glowing Circular Creator Visual + Floating Icons */}
-          <div className="relative flex w-full max-w-[356px] items-center justify-center sm:max-w-[430px] lg:max-w-[490px]">
-            {/* Outer decorative dashed orbital ring */}
+          <div className="relative flex w-full max-w-[380px] items-center justify-center sm:max-w-[460px] lg:max-w-[520px]">
+            {/* Outer soft cinematic blue radial glow extending behind icons */}
             <div
-              className="pointer-events-none absolute h-[318px] w-[318px] rounded-full border border-dashed border-sky-200/35 sm:h-[382px] sm:w-[382px] lg:h-[426px] lg:w-[426px]"
+              className="pointer-events-none absolute h-[310px] w-[310px] rounded-full bg-[radial-gradient(circle,rgba(37,99,235,0.34)_0%,rgba(29,78,216,0.16)_46%,transparent_72%)] blur-xl sm:h-[420px] sm:w-[420px] lg:h-[480px] lg:w-[480px]"
               aria-hidden="true"
             />
-            {/* Secondary subtle translucent navy ring aura */}
+            {/* Secondary translucent midnight-blue ring halo hugging the circle */}
             <div
-              className="pointer-events-none absolute h-[292px] w-[292px] rounded-full bg-[radial-gradient(circle,rgba(29,78,216,0.22)_0%,rgba(6,24,78,0.42)_68%,transparent_72%)] sm:h-[350px] sm:w-[350px] lg:h-[392px] lg:w-[392px]"
+              className="pointer-events-none absolute h-[254px] w-[254px] rounded-full bg-[radial-gradient(circle,rgba(29,78,216,0.22)_0%,rgba(6,24,78,0.48)_66%,transparent_74%)] min-[390px]:h-[270px] min-[390px]:w-[270px] sm:h-[338px] sm:w-[338px] lg:h-[388px] lg:w-[388px]"
               aria-hidden="true"
             />
-            {/* Ambient glowing electric-blue halo */}
+            {/* Outer decorative dotted circular orbital ring */}
             <div
-              className="animate-ring-glow pointer-events-none absolute h-[272px] w-[272px] rounded-full bg-[#2563EB]/40 blur-2xl sm:h-[328px] sm:w-[328px] lg:h-[368px] lg:w-[368px]"
+              className="pointer-events-none absolute z-0 h-[276px] w-[276px] rounded-full border border-dashed border-sky-200/35 min-[390px]:h-[294px] min-[390px]:w-[294px] sm:h-[368px] sm:w-[368px] lg:h-[418px] lg:w-[418px]"
+              aria-hidden="true"
+            />
+            {/* Ambient pulsing electric-blue glow */}
+            <div
+              className="animate-ring-glow pointer-events-none absolute z-0 h-[238px] w-[238px] rounded-full bg-[#2563EB]/48 blur-2xl min-[390px]:h-[252px] min-[390px]:w-[252px] sm:h-[316px] sm:w-[316px] lg:h-[362px] lg:w-[362px]"
               aria-hidden="true"
             />
 
             {/* Main circular portrait ring — bottom clipped to circle while top remains uncropped */}
-            <div className="relative h-[264px] w-[264px] sm:h-[316px] sm:w-[316px] lg:h-[352px] lg:w-[352px]">
-              {/* Layer 1: Circular deep navy-blue gradient backdrop + glowing electric-blue rim */}
+            <div className="relative z-10 h-[222px] w-[222px] min-[390px]:h-[238px] min-[390px]:w-[238px] sm:h-[300px] sm:w-[300px] lg:h-[344px] lg:w-[344px]">
+              {/* Layer 1: Large glowing electric-blue circular backdrop + bright white/light-blue border */}
               <div
-                className="absolute inset-0 rounded-full border-[3.5px] border-[#E0F2FE] bg-[radial-gradient(circle_at_50%_26%,#0F49C7_0%,#061B54_58%,#02091E_100%)] shadow-[0_0_22px_rgba(56,189,248,0.68),0_0_62px_rgba(37,99,235,0.78),inset_0_0_28px_rgba(37,99,235,0.48)] sm:border-[4px]"
+                className="absolute inset-0 rounded-full border-[3.5px] border-[#E0F2FE] bg-[radial-gradient(circle_at_50%_26%,#1052D4_0%,#061B54_58%,#02091E_100%)] shadow-[0_0_24px_rgba(56,189,248,0.75),0_0_68px_rgba(37,99,235,0.85),inset_0_0_32px_rgba(37,99,235,0.52)] sm:border-[4px]"
                 aria-hidden="true"
               />
               {/* Layer 2: Uncropped full-head student portrait aligned flush to the inner bottom semicircle */}
@@ -153,41 +158,43 @@ export const HomePage: React.FC = () => {
                 <img
                   src={ASSETS.heroCreator}
                   alt="Skill Flix young creator wearing Skill Flix hoodie and holding a laptop"
+                  fetchPriority="high"
+                  decoding="async"
                   className="h-auto w-full select-none object-contain object-bottom"
                 />
               </div>
             </div>
 
-            {/* Floating glossy electric-blue spheres */}
+            {/* Floating glossy electric-blue spheres (above circle & dotted ring) */}
             <span
-              className="animate-float-c pointer-events-none absolute left-3 top-[38%] h-5 w-5 rounded-full bg-gradient-to-br from-[#93C5FD] via-[#2563EB] to-[#081C66] shadow-[0_8px_18px_rgba(37,99,235,0.55)] sm:left-4 sm:h-6 sm:w-6"
+              className="animate-float-c pointer-events-none absolute left-2 top-[39%] z-20 h-4.5 w-4.5 rounded-full bg-gradient-to-br from-[#93C5FD] via-[#2563EB] to-[#081C66] shadow-[0_8px_18px_rgba(37,99,235,0.58)] min-[390px]:left-3 min-[390px]:h-5 min-[390px]:w-5 sm:left-4 sm:h-6 sm:w-6"
               aria-hidden="true"
             />
             <span
-              className="animate-float-a pointer-events-none absolute right-1 top-[49%] h-6 w-6 rounded-full bg-gradient-to-br from-[#7DD3FC] via-[#1D4ED8] to-[#061857] shadow-[0_8px_20px_rgba(37,99,235,0.6)] sm:right-2 sm:h-7 sm:w-7"
+              className="animate-float-a pointer-events-none absolute right-0 top-[49%] z-20 h-5.5 w-5.5 rounded-full bg-gradient-to-br from-[#7DD3FC] via-[#1D4ED8] to-[#061857] shadow-[0_8px_20px_rgba(37,99,235,0.62)] min-[390px]:right-1 min-[390px]:h-6 min-[390px]:w-6 sm:right-2 sm:h-7 sm:w-7"
               aria-hidden="true"
             />
             <span
-              className="animate-float-b pointer-events-none absolute right-14 top-2 h-3.5 w-3.5 rounded-full bg-gradient-to-br from-[#BAE6FD] via-[#38BDF8] to-[#1D4ED8] shadow-[0_0_14px_rgba(56,189,248,0.6)] sm:right-16 sm:h-4 sm:w-4"
+              className="animate-float-b pointer-events-none absolute right-11 top-0 z-20 h-3.5 w-3.5 rounded-full bg-gradient-to-br from-[#BAE6FD] via-[#38BDF8] to-[#1D4ED8] shadow-[0_0_14px_rgba(56,189,248,0.65)] min-[390px]:right-14 sm:right-16 sm:h-4 sm:w-4"
               aria-hidden="true"
             />
 
-            {/* Floating Creative Software Icon Tiles */}
+            {/* Floating Creative Software Icon Tiles (clearly outside the glowing circle, never clipped) */}
             <FloatingIcon
               variant="pr"
-              className="animate-float-a absolute -left-1 top-6 sm:-left-2 sm:top-7"
+              className="animate-float-a absolute -left-2 top-3 z-20 min-[390px]:-left-1 min-[390px]:top-4 sm:-left-1 sm:top-6"
             />
             <FloatingIcon
               variant="ae"
-              className="animate-float-b absolute -right-1 top-10 sm:-right-2 sm:top-12"
+              className="animate-float-b absolute -right-2 top-7 z-20 min-[390px]:-right-1 min-[390px]:top-8 sm:-right-1 sm:top-10"
             />
             <FloatingIcon
               variant="youtube"
-              className="animate-float-c absolute bottom-7 left-0 sm:bottom-9 sm:-left-1"
+              className="animate-float-c absolute bottom-6 -left-1 z-20 min-[390px]:bottom-7 min-[390px]:left-0 sm:bottom-9 sm:left-0"
             />
             <FloatingIcon
               variant="clapper"
-              className="animate-float-d absolute bottom-3 right-1 sm:bottom-5 sm:right-0"
+              className="animate-float-d absolute bottom-1 -right-1 z-20 min-[390px]:bottom-2 min-[390px]:right-1 sm:bottom-4 sm:right-1"
             />
           </div>
 
@@ -243,19 +250,19 @@ export const HomePage: React.FC = () => {
           </p>
         </div>
 
-        {/* Smooth Dark Wave Transition (Dark Navy -> #060407 Courses Section) */}
-        <div className="relative -mb-px w-full leading-none" aria-hidden="true">
+        {/* Wider, Smoother Two-Layer Curved Wave Transition (Existing colors unchanged) */}
+        <div className="pointer-events-none relative -mb-px w-full leading-none" aria-hidden="true">
           <svg
-            className="block h-10 w-full sm:h-14 lg:h-20"
-            viewBox="0 0 1440 120"
+            className="block h-24 w-full sm:h-32 lg:h-40"
+            viewBox="0 0 1440 200"
             preserveAspectRatio="none"
           >
             <path
-              d="M0,52 C320,118 620,6 980,68 C1190,104 1340,78 1440,56 L1440,120 L0,120 Z"
+              d="M0,46 C300,12 620,96 960,52 C1190,22 1340,36 1440,50 L1440,200 L0,200 Z"
               fill="rgba(37,99,235,0.22)"
             />
             <path
-              d="M0,76 C360,18 720,122 1120,64 C1260,42 1360,50 1440,70 L1440,120 L0,120 Z"
+              d="M0,128 C330,86 670,180 1010,124 C1220,90 1350,108 1440,122 L1440,200 L0,200 Z"
               fill="#060407"
             />
           </svg>
@@ -267,8 +274,13 @@ export const HomePage: React.FC = () => {
       ============================================================ */}
       <section
         id="courses"
-        className="bg-courses-showcase relative overflow-x-hidden py-14 text-white sm:py-20"
+        className="bg-courses-showcase relative overflow-x-hidden pb-14 pt-10 text-white sm:pb-20 sm:pt-14"
       >
+        {/* Seamless blend from the lower curve's existing #060407 base into bg-courses-showcase */}
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-[#060407] to-transparent"
+          aria-hidden="true"
+        />
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-8">
           {/* 1. Section Header matching reference */}
           <div className="flex flex-col items-center text-center">
@@ -291,7 +303,7 @@ export const HomePage: React.FC = () => {
               POPULAR COURSES
             </p>
             <h3 className="text-pink-purple-gradient mx-auto mt-3 max-w-3xl font-display text-[clamp(1.75rem,6.8vw,3rem)] font-extrabold leading-[1.1] tracking-tight text-balance uppercase">
-              PICK A COURSE TO GET STARTED
+              PICK A SKILL TO GET STARTED
             </h3>
             <p className="mx-auto mt-3 max-w-xl text-sm text-zinc-400 sm:text-base">
               Upgrade your skills across Editing, Content Creation, and Founder Mentorship — synced live with Skill Flix Pro.
