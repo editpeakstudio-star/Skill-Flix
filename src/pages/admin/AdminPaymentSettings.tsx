@@ -3,6 +3,7 @@ import {
   AlertCircle,
   Check,
   CheckCircle2,
+  Cloud,
   Copy,
   CreditCard,
   Loader2,
@@ -11,7 +12,13 @@ import {
   Smartphone,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { fetchGatewayStatus, isValidUpiId } from '../../lib/paymentService';
+import {
+  fetchCloudinarySettings,
+  fetchGatewayStatus,
+  isValidUpiId,
+  saveCloudinarySettings,
+  testCloudinaryConnection,
+} from '../../lib/paymentService';
 import type {
   PaymentConfig,
   PaymentGatewayMode,
@@ -32,9 +39,29 @@ export const AdminPaymentSettings: React.FC<AdminPaymentSettingsProps> = ({ onAc
   const [gatewayStatus, setGatewayStatus] = useState<PaymentGatewayStatus | null>(null);
   const [copiedWebhook, setCopiedWebhook] = useState(false);
 
+  // Cloudinary state
+  const [cldCloudName, setCldCloudName] = useState('onttezw8');
+  const [cldApiKey, setCldApiKey] = useState('918924698723274');
+  const [cldApiSecret, setCldApiSecret] = useState('');
+  const [cldFolder, setCldFolder] = useState('skillflix_payments');
+  const [cldConnected, setCldConnected] = useState<boolean | null>(null);
+  const [cldTesting, setCldTesting] = useState(false);
+  const [cldSaving, setCldSaving] = useState(false);
+
   useEffect(() => {
     setDraft(paymentConfig);
   }, [paymentConfig]);
+
+  useEffect(() => {
+    fetchCloudinarySettings()
+      .then((cfg) => {
+        if (cfg.cloudName) setCldCloudName(cfg.cloudName);
+        if (cfg.apiKey) setCldApiKey(cfg.apiKey);
+        if (cfg.folder) setCldFolder(cfg.folder);
+        if (cfg.hasApiSecret) setCldConnected(true);
+      })
+      .catch(() => {});
+  }, []);
 
   const checkServerStatus = async () => {
     setCheckingServer(true);
@@ -49,6 +76,55 @@ export const AdminPaymentSettings: React.FC<AdminPaymentSettingsProps> = ({ onAc
   useEffect(() => {
     void checkServerStatus();
   }, []);
+
+  const handleTestCloudinary = async () => {
+    setCldTesting(true);
+    try {
+      const res = await testCloudinaryConnection({
+        cloudName: cldCloudName,
+        apiKey: cldApiKey,
+        apiSecret: cldApiSecret,
+        folder: cldFolder,
+      });
+      setCldConnected(res.connected);
+      if (res.connected) {
+        notify('Cloudinary Connected', res.message || 'Connection test successful.');
+      } else {
+        notify('Connection Failed', res.error || 'Could not connect to Cloudinary.', 'error');
+      }
+    } catch (err) {
+      setCldConnected(false);
+      notify('Connection Error', err instanceof Error ? err.message : 'Test failed', 'error');
+    } finally {
+      setCldTesting(false);
+    }
+  };
+
+  const handleSaveCloudinary = async () => {
+    setCldSaving(true);
+    try {
+      await saveCloudinarySettings({
+        cloudName: cldCloudName,
+        apiKey: cldApiKey,
+        apiSecret: cldApiSecret,
+        folder: cldFolder,
+      });
+      notify('Cloudinary Saved', 'Cloudinary configuration updated successfully on server.');
+      onActivity?.('Updated Cloudinary Configuration', `Cloud Name: ${cldCloudName} · Folder: ${cldFolder}`);
+      setCldApiSecret('');
+      const res = await testCloudinaryConnection({
+        cloudName: cldCloudName,
+        apiKey: cldApiKey,
+        apiSecret: cldApiSecret,
+        folder: cldFolder,
+      });
+      setCldConnected(res.connected);
+    } catch (err) {
+      notify('Save Failed', err instanceof Error ? err.message : 'Could not save configuration', 'error');
+    } finally {
+      setCldSaving(false);
+    }
+  };
 
   const webhookUrl =
     typeof window !== 'undefined'
@@ -315,6 +391,107 @@ export const AdminPaymentSettings: React.FC<AdminPaymentSettingsProps> = ({ onAc
             onChange={(e) => setDraft((p) => ({ ...p, autoInstructions: e.target.value }))}
             className={inputCls}
           />
+        </div>
+      </div>
+
+      {/* Cloudinary Configuration */}
+      <div className={`${cardSurface} p-5 space-y-4`}>
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-white/[0.08]">
+          <div className="flex items-center gap-2.5">
+            <Cloud className="h-4 w-4 text-purple-500" />
+            <div>
+              <h3 className="text-sm font-bold">Cloudinary Configuration</h3>
+              <p className="text-[11px] text-slate-500">
+                Secure cloud image storage for student payment verification receipts.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+                cldConnected === true
+                  ? 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30'
+                  : cldConnected === false
+                    ? 'bg-rose-500/15 text-rose-500 border border-rose-500/30'
+                    : 'bg-slate-500/15 text-slate-400 border border-slate-500/30'
+              }`}
+            >
+              <span className={`h-2 w-2 rounded-full ${cldConnected === true ? 'bg-emerald-500' : cldConnected === false ? 'bg-rose-500' : 'bg-slate-400'}`} />
+              {cldConnected === true ? 'Connected' : cldConnected === false ? 'Not Connected' : 'Status Unknown'}
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Cloud Name
+            </label>
+            <input
+              type="text"
+              value={cldCloudName}
+              onChange={(e) => setCldCloudName(e.target.value)}
+              placeholder="onttezw8"
+              className={`${inputCls} font-mono`}
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              API Key
+            </label>
+            <input
+              type="text"
+              value={cldApiKey}
+              onChange={(e) => setCldApiKey(e.target.value)}
+              placeholder="918924698723274"
+              className={`${inputCls} font-mono`}
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              API Secret <span className="font-normal text-slate-400">(leave blank to keep existing)</span>
+            </label>
+            <input
+              type="password"
+              value={cldApiSecret}
+              onChange={(e) => setCldApiSecret(e.target.value)}
+              placeholder="••••••••••••••••"
+              className={`${inputCls} font-mono`}
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Upload Folder
+            </label>
+            <input
+              type="text"
+              value={cldFolder}
+              onChange={(e) => setCldFolder(e.target.value)}
+              placeholder="skillflix_payments"
+              className={`${inputCls} font-mono`}
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+          <button
+            type="button"
+            disabled={cldTesting}
+            onClick={() => void handleTestCloudinary()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold hover:bg-slate-50 dark:border-white/12 dark:hover:bg-white/[0.04] disabled:opacity-50"
+          >
+            {cldTesting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            Test Connection
+          </button>
+          <button
+            type="button"
+            disabled={cldSaving}
+            onClick={() => void handleSaveCloudinary()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-purple-600 px-4 py-2 text-xs font-bold text-white hover:bg-purple-700 disabled:opacity-50"
+          >
+            {cldSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            Save Configuration
+          </button>
         </div>
       </div>
 

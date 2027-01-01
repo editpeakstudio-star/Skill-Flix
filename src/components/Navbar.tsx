@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
+  BarChart3,
   BookOpen,
   ChevronRight,
   Compass,
@@ -43,8 +44,9 @@ const AUTH_DRAWER_ITEMS = [
   { to: '/dashboard?tab=courses', label: 'My Courses', icon: BookOpen, accent: 'blue' as const },
   { to: '/affiliate/dashboard', label: 'Affiliate Dashboard', icon: LayoutDashboard, accent: 'violet' as const },
   { to: '/affiliate/links', label: 'Affiliate Links', icon: Link2, accent: 'blue' as const },
+  { to: '/affiliate/tracking', label: 'Tracking Dashboard', icon: BarChart3, accent: 'lavender' as const },
   { to: '/leaderboard', label: 'Leaderboard', icon: Trophy, accent: 'lavender' as const },
-  { to: '/dashboard?tab=profile#settings', label: 'Settings', icon: Settings, accent: 'violet' as const },
+  { to: '/profile#settings', label: 'Settings', icon: Settings, accent: 'violet' as const },
 ];
 
 const ICON_ACCENTS = {
@@ -246,17 +248,17 @@ export const Navbar: React.FC = () => {
               </button>
             )}
 
-            {/* Authenticated-only Mobile Profile button */}
+            {/* Authenticated-only Profile button */}
             {isAuthenticated && (
               <button
                 type="button"
                 onClick={() => {
                   setMobileOpen(false);
-                  navigate('/dashboard?tab=profile');
+                  navigate('/profile');
                 }}
                 aria-label="Open my profile"
                 title="My Profile"
-                className="inline-flex h-9 w-9 min-[375px]:h-10 min-[375px]:w-10 shrink-0 items-center justify-center rounded-full border border-purple-300/45 bg-purple-500/25 text-white backdrop-blur-md transition-colors hover:bg-purple-500/35 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 lg:hidden"
+                className="inline-flex h-9 w-9 min-[375px]:h-10 min-[375px]:w-10 shrink-0 items-center justify-center rounded-full border border-purple-300/45 bg-purple-500/25 text-white backdrop-blur-md transition-colors hover:bg-purple-500/35 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
               >
                 <User className="h-4 w-4 min-[375px]:h-[18px] min-[375px]:w-[18px]" aria-hidden="true" />
               </button>
@@ -319,7 +321,7 @@ export const Navbar: React.FC = () => {
               <>
                 {/* Authenticated User Profile Card (Real Firebase Data) */}
                 <Link
-                  to="/dashboard?tab=profile"
+                  to="/profile"
                   onClick={() => setMobileOpen(false)}
                   className="group mb-5 flex items-center gap-3.5 rounded-2xl border border-white/[0.08] bg-gradient-to-br from-white/[0.06] to-white/[0.02] p-3.5 backdrop-blur-md transition-all duration-200 hover:border-indigo-300/25 hover:from-white/[0.09] hover:to-white/[0.03]"
                 >

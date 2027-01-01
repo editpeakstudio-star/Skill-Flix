@@ -165,10 +165,10 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
     setErrorMsg('');
     const file = e.target.files?.[0];
     if (!file) return;
-    const allowed = ['image/png', 'image/jpeg', 'image/jpg'];
-    const validExt = /\.(jpe?g|png)$/i.test(file.name);
+    const allowed = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+    const validExt = /\.(jpe?g|png|webp)$/i.test(file.name);
     if (!allowed.includes((file.type || '').toLowerCase()) && !validExt) {
-      setErrorMsg('Please select a valid JPG, JPEG, or PNG screenshot image.');
+      setErrorMsg('Please select a valid JPG, JPEG, PNG, or WEBP screenshot image.');
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
@@ -544,7 +544,7 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+                    accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
                     onChange={handleFileChange}
                     className="sr-only"
                     id="payment-screenshot-file"
@@ -556,7 +556,7 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
                     >
                       <ImagePlus className="h-6 w-6 text-cyan-300" aria-hidden="true" />
                       <span className="mt-2 text-xs font-semibold text-slate-200">
-                        Upload JPG, JPEG, or PNG receipt
+                        Upload JPG, JPEG, PNG, or WEBP receipt
                       </span>
                       <span className="mt-0.5 text-[11px] text-slate-400">
                         Max size 5 MB · Secure Cloudinary upload

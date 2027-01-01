@@ -194,10 +194,11 @@ export const CourseDetailPage: React.FC = () => {
   const episodes = useMemo(() => (course ? flattenCourseEpisodes(course) : []), [course]);
 
   const isEnrolled = Boolean(course && currentUser?.enrolledCourseIds.includes(course.id));
+  const isFree = Boolean(course && course.priceInr <= 0 && course.priceUsd <= 0);
   const isAdmin = Boolean(
     currentUser && (currentUser.role === 'admin' || isAuthorizedAdminEmail(currentUser.email))
   );
-  const canAccessAll = isEnrolled || isAdmin;
+  const canAccessAll = isEnrolled || isAdmin || isFree;
 
   const completedSet = useMemo(
     () => new Set(currentUser?.completedLessonIds || []),
@@ -403,6 +404,17 @@ export const CourseDetailPage: React.FC = () => {
                         {completedCount} of {episodes.length} episodes completed
                       </p>
                     </div>
+                  ) : isFree ? (
+                    <>
+                      <div className="flex items-baseline gap-3">
+                        <span className="font-display text-3xl font-bold text-emerald-300">
+                          Free
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs font-semibold text-emerald-400">
+                        Open access · Start learning immediately
+                      </p>
+                    </>
                   ) : (
                     <>
                       <div className="flex items-baseline gap-3 tabular-nums">

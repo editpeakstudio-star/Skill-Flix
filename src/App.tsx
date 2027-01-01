@@ -16,11 +16,13 @@ import { LegalPage } from './pages/LegalPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { UserDashboardPage } from './pages/UserDashboardPage';
+import { ProfilePage } from './pages/ProfilePage';
 import { AdminLoginPage } from './pages/admin/AdminLoginPage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AffiliateProgramPage } from './pages/AffiliateProgramPage';
 import { AffiliateDashboardPage } from './pages/AffiliateDashboardPage';
 import { AffiliateLinksPage } from './pages/AffiliateLinksPage';
+import { AffiliateTrackingPage } from './pages/AffiliateTrackingPage';
 import { LeaderboardPage } from './pages/LeaderboardPage';
 import { ReferralTracker } from './components/ReferralTracker';
 
@@ -94,14 +96,34 @@ export default function App() {
                 </PublicLayout>
               }
             />
+            <Route
+              path="/affiliate/tracking"
+              element={
+                <PublicLayout>
+                  <ProtectedRoute>
+                    <AffiliateTrackingPage />
+                  </ProtectedRoute>
+                </PublicLayout>
+              }
+            />
 
-            {/* Learner Protected Route */}
+            {/* Learner Protected Routes */}
             <Route
               path="/dashboard"
               element={
                 <PublicLayout>
                   <ProtectedRoute>
                     <UserDashboardPage />
+                  </ProtectedRoute>
+                </PublicLayout>
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <PublicLayout>
+                  <ProtectedRoute>
+                    <ProfilePage />
                   </ProtectedRoute>
                 </PublicLayout>
               }

@@ -464,7 +464,14 @@ export const AffiliateDashboardPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Link
+                to="/affiliate/tracking"
+                className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-semibold text-slate-100 transition-all duration-200 hover:-translate-y-0.5 hover:border-cyan-400/40 hover:bg-white/[0.1] sm:text-sm"
+              >
+                <BarChart3 className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
+                Tracking Dashboard
+              </Link>
               <Link
                 to="/affiliate/links"
                 className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-purple-300/30 bg-gradient-to-r from-[#6D28D9] to-[#4F46E5] px-5 py-2.5 text-xs font-semibold text-white shadow-[0_8px_24px_-6px_rgba(124,58,237,0.55)] transition-all duration-200 hover:-translate-y-0.5 hover:border-purple-200/45 sm:text-sm"

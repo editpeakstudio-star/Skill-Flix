@@ -131,8 +131,59 @@ export async function savePaymentConfigRemote(config: PaymentConfig): Promise<Pa
   }
 }
 
-const ALLOWED_SCREENSHOT_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png']);
-const ALLOWED_SCREENSHOT_EXT = /\.(jpe?g|png)$/i;
+const ALLOWED_SCREENSHOT_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+const ALLOWED_SCREENSHOT_EXT = /\.(jpe?g|png|webp)$/i;
+
+async function compressImageFile(file: File): Promise<Blob> {
+  return new Promise((resolve) => {
+    if (!file.type.startsWith('image/') || file.type === 'image/gif') {
+      resolve(file);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => resolve(file);
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onerror = () => resolve(file);
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let width = img.width;
+        let height = img.height;
+        const maxDim = 1600;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(file);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            if (blob && blob.size > 0 && blob.size < file.size) {
+              resolve(blob);
+            } else {
+              resolve(file);
+            }
+          },
+          'image/jpeg',
+          0.85
+        );
+      };
+      img.src = e.target?.result as string;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 export async function uploadPaymentScreenshot(
   file: File,
@@ -143,7 +194,7 @@ export async function uploadPaymentScreenshot(
   const mimeLower = (file.type || '').toLowerCase();
   const hasValidType = ALLOWED_SCREENSHOT_TYPES.has(mimeLower) || ALLOWED_SCREENSHOT_EXT.test(file.name);
   if (!hasValidType) {
-    throw new Error('Please upload a valid JPG, JPEG, or PNG screenshot image.');
+    throw new Error('Please upload a valid JPG, JPEG, PNG, or WEBP screenshot image.');
   }
   if (file.size === 0) {
     throw new Error('The selected image file is empty. Please choose another screenshot.');
@@ -164,8 +215,9 @@ export async function uploadPaymentScreenshot(
     throw new Error('Could not verify your login session. Please sign in again and retry.');
   }
 
-  const uploadContentType =
-    mimeLower === 'image/png' || file.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+  const compressedBlob = await compressImageFile(file);
+
+  const uploadContentType = 'image/jpeg';
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -214,7 +266,7 @@ export async function uploadPaymentScreenshot(
       reject(new Error('Screenshot upload timed out. Please try again with a smaller image or stronger connection.'));
     };
 
-    xhr.send(file);
+    xhr.send(compressedBlob);
   });
 }
 
@@ -336,4 +388,66 @@ export function buildUpiDeepLink(params: {
     .join('&');
 
   return `upi://pay?${query}`;
+}
+
+export async function fetchCloudinarySettings(): Promise<{
+  cloudName: string;
+  apiKey: string;
+  hasApiSecret: boolean;
+  folder: string;
+}> {
+  const currentUser = auth?.currentUser;
+  const idToken = currentUser ? await currentUser.getIdToken().catch(() => '') : '';
+  const res = await fetch('/api/cloudinary/config', {
+    headers: idToken ? { Authorization: `Bearer ${idToken}` } : {},
+  });
+  if (!res.ok) throw new Error('Could not fetch Cloudinary configuration');
+  return res.json();
+}
+
+export async function saveCloudinarySettings(payload: {
+  cloudName: string;
+  apiKey: string;
+  apiSecret: string;
+  folder: string;
+}): Promise<void> {
+  const currentUser = auth?.currentUser;
+  const idToken = currentUser ? await currentUser.getIdToken().catch(() => '') : '';
+  const res = await fetch('/api/cloudinary/config', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new Error(data.error || 'Could not save Cloudinary configuration');
+}
+
+export async function testCloudinaryConnection(payload: {
+  cloudName: string;
+  apiKey: string;
+  apiSecret?: string;
+  folder: string;
+}): Promise<{ connected: boolean; message?: string; error?: string }> {
+  const currentUser = auth?.currentUser;
+  const idToken = currentUser ? await currentUser.getIdToken().catch(() => '') : '';
+  const res = await fetch('/api/cloudinary/test', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    connected?: boolean;
+    message?: string;
+    error?: string;
+  };
+  if (!res.ok) {
+    return { connected: false, error: data.error || 'Test connection failed' };
+  }
+  return { connected: Boolean(data.connected), message: data.message, error: data.error };
 }

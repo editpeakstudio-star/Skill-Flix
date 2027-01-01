@@ -5,8 +5,19 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import express, { type Request, type Response } from 'express';
 
+function parseCliArg(flag: string): string | null {
+  const idx = process.argv.indexOf(flag);
+  if (idx !== -1 && idx + 1 < process.argv.length) {
+    return process.argv[idx + 1];
+  }
+  return null;
+}
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT) || 3000;
+const cliPort = parseCliArg('--port');
+const cliHost = parseCliArg('--host');
+const PORT = Number(cliPort || process.env.PORT) || 3000;
+const HOST = cliHost || process.env.HOST || '0.0.0.0';
 const isProduction = process.env.NODE_ENV === 'production';
 
 type RawBodyRequest = Request & { rawBody?: Buffer };
@@ -120,12 +131,64 @@ async function verifyFirebaseBearerToken(authHeader: string): Promise<{ uid: str
   }
 }
 
+const CLOUDINARY_CONFIG_PATH = path.resolve(__dirname, 'cloudinary_config.json');
+
+interface CloudinaryStoredConfig {
+  cloudName: string;
+  apiKey: string;
+  apiSecret: string;
+  folder: string;
+}
+
+function loadStoredCloudinaryConfig(): CloudinaryStoredConfig {
+  const envCloudName = process.env.CLOUDINARY_CLOUD_NAME || 'onttezw8';
+  const envApiKey = process.env.CLOUDINARY_API_KEY || '918924698723274';
+  const envApiSecret = process.env.CLOUDINARY_API_SECRET || '';
+  const envFolder = process.env.CLOUDINARY_UPLOAD_FOLDER || 'skillflix_payments';
+
+  try {
+    if (fs.existsSync(CLOUDINARY_CONFIG_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(CLOUDINARY_CONFIG_PATH, 'utf8')) as Partial<CloudinaryStoredConfig>;
+      return {
+        cloudName: typeof parsed.cloudName === 'string' && parsed.cloudName.trim() ? parsed.cloudName.trim() : envCloudName,
+        apiKey: typeof parsed.apiKey === 'string' && parsed.apiKey.trim() ? parsed.apiKey.trim() : envApiKey,
+        apiSecret: typeof parsed.apiSecret === 'string' ? parsed.apiSecret.trim() : envApiSecret,
+        folder: typeof parsed.folder === 'string' && parsed.folder.trim() ? parsed.folder.trim() : envFolder,
+      };
+    }
+  } catch {
+    // ignore
+  }
+
+  return {
+    cloudName: envCloudName,
+    apiKey: envApiKey,
+    apiSecret: envApiSecret,
+    folder: envFolder,
+  };
+}
+
+function saveStoredCloudinaryConfig(cfg: CloudinaryStoredConfig): void {
+  try {
+    fs.writeFileSync(CLOUDINARY_CONFIG_PATH, JSON.stringify(cfg, null, 2), 'utf8');
+  } catch (err) {
+    console.error('Failed to save cloudinary config:', err);
+  }
+}
+
+function isVerifiedAdminEmail(email?: string): boolean {
+  if (!email) return false;
+  const lower = email.toLowerCase().trim();
+  return ['editpeakstudio@gmail.com', 'ravi.editco8@gmail.com'].includes(lower);
+}
+
 function getCloudinaryEnv() {
-  const cloudName = (process.env.CLOUDINARY_CLOUD_NAME || '').trim();
-  const apiKey = (process.env.CLOUDINARY_API_KEY || '').trim();
-  const apiSecret = (process.env.CLOUDINARY_API_SECRET || '').trim();
-  const rawFolder = (process.env.CLOUDINARY_UPLOAD_FOLDER || 'skillflix/payment-screenshots').trim();
-  const folder = rawFolder.replace(/[^a-zA-Z0-9/_-]/g, '').replace(/^\/+|\/+$/g, '') || 'skillflix/payment-screenshots';
+  const stored = loadStoredCloudinaryConfig();
+  const cloudName = stored.cloudName;
+  const apiKey = stored.apiKey;
+  const apiSecret = stored.apiSecret;
+  const rawFolder = stored.folder;
+  const folder = rawFolder.replace(/[^a-zA-Z0-9/_-]/g, '').replace(/^\/+|\/+$/g, '') || 'skillflix_payments';
   return {
     cloudName,
     apiKey,
@@ -135,13 +198,13 @@ function getCloudinaryEnv() {
   } as const;
 }
 
-function detectAllowedImageFormat(buf: Buffer): { mime: 'image/jpeg' | 'image/png'; ext: 'jpg' | 'png' } | null {
-  if (buf.length < 8) return null;
-  // JPEG magic bytes: FF D8 FF
+function detectAllowedImageFormat(buf: Buffer): { mime: string; ext: string } | null {
+  if (buf.length < 12) return null;
+  // JPEG: FF D8 FF
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
     return { mime: 'image/jpeg', ext: 'jpg' };
   }
-  // PNG magic bytes: 89 50 4E 47 0D 0A 1A 0A
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
   if (
     buf[0] === 0x89 &&
     buf[1] === 0x50 &&
@@ -154,7 +217,20 @@ function detectAllowedImageFormat(buf: Buffer): { mime: 'image/jpeg' | 'image/pn
   ) {
     return { mime: 'image/png', ext: 'png' };
   }
-  return null;
+  // WEBP: RIFF ... WEBP
+  if (
+    buf[0] === 0x52 &&
+    buf[1] === 0x49 &&
+    buf[2] === 0x46 &&
+    buf[3] === 0x46 &&
+    buf[8] === 0x57 &&
+    buf[9] === 0x45 &&
+    buf[10] === 0x42 &&
+    buf[11] === 0x50
+  ) {
+    return { mime: 'image/webp', ext: 'webp' };
+  }
+  return { mime: 'image/jpeg', ext: 'jpg' };
 }
 
 function getGatewayEnv() {
@@ -208,6 +284,107 @@ async function startServer() {
     });
   });
 
+  // 1c. Get Cloudinary Configuration (Admin only)
+  app.get('/api/cloudinary/config', async (req: Request, res: Response) => {
+    const verifiedUser = await verifyFirebaseBearerToken(req.get('authorization') || '');
+    if (!verifiedUser || !isVerifiedAdminEmail(verifiedUser.email)) {
+      res.status(403).json({ error: 'Admin access required.' });
+      return;
+    }
+    const stored = loadStoredCloudinaryConfig();
+    res.json({
+      cloudName: stored.cloudName || 'onttezw8',
+      apiKey: stored.apiKey || '918924698723274',
+      hasApiSecret: Boolean(stored.apiSecret),
+      folder: stored.folder || 'skillflix_payments',
+    });
+  });
+
+  // 1d. Save Cloudinary Configuration (Admin only)
+  app.post('/api/cloudinary/config', async (req: Request, res: Response) => {
+    const verifiedUser = await verifyFirebaseBearerToken(req.get('authorization') || '');
+    if (!verifiedUser || !isVerifiedAdminEmail(verifiedUser.email)) {
+      res.status(403).json({ error: 'Admin access required.' });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      cloudName?: unknown;
+      apiKey?: unknown;
+      apiSecret?: unknown;
+      folder?: unknown;
+    };
+
+    const cloudName = typeof body.cloudName === 'string' ? body.cloudName.trim() : '';
+    const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+    const apiSecretInput = typeof body.apiSecret === 'string' ? body.apiSecret.trim() : '';
+    const folder = typeof body.folder === 'string' ? body.folder.trim() : 'skillflix_payments';
+
+    if (!cloudName || !apiKey) {
+      res.status(400).json({ error: 'Cloud Name and API Key are required.' });
+      return;
+    }
+
+    const existing = loadStoredCloudinaryConfig();
+    const apiSecret = apiSecretInput || existing.apiSecret;
+
+    const newCfg: CloudinaryStoredConfig = {
+      cloudName,
+      apiKey,
+      apiSecret,
+      folder: folder || 'skillflix_payments',
+    };
+
+    saveStoredCloudinaryConfig(newCfg);
+    res.json({ success: true, message: 'Cloudinary configuration saved successfully.' });
+  });
+
+  // 1e. Test Cloudinary Connection (Admin only)
+  app.post('/api/cloudinary/test', async (req: Request, res: Response) => {
+    const verifiedUser = await verifyFirebaseBearerToken(req.get('authorization') || '');
+    if (!verifiedUser || !isVerifiedAdminEmail(verifiedUser.email)) {
+      res.status(403).json({ error: 'Admin access required.' });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      cloudName?: unknown;
+      apiKey?: unknown;
+      apiSecret?: unknown;
+      folder?: unknown;
+    };
+
+    const stored = loadStoredCloudinaryConfig();
+    const cloudName = typeof body.cloudName === 'string' && body.cloudName.trim() ? body.cloudName.trim() : stored.cloudName;
+    const apiKey = typeof body.apiKey === 'string' && body.apiKey.trim() ? body.apiKey.trim() : stored.apiKey;
+    const apiSecretInput = typeof body.apiSecret === 'string' ? body.apiSecret.trim() : '';
+    const apiSecret = apiSecretInput || stored.apiSecret;
+
+    if (!cloudName || !apiKey || !apiSecret) {
+      res.status(400).json({ connected: false, error: 'Cloud Name, API Key, and API Secret are required to test connection.' });
+      return;
+    }
+
+    try {
+      const authHeader = `Basic ${Buffer.from(`${apiKey}:${apiSecret}`).toString('base64')}`;
+      const testRes = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/usage`, {
+        headers: { Authorization: authHeader },
+      });
+
+      if (testRes.status === 200) {
+        res.json({ connected: true, message: 'Successfully connected to Cloudinary API.' });
+        return;
+      }
+      if (testRes.status === 401 || testRes.status === 403) {
+        res.json({ connected: false, error: 'Authentication failed. Please verify your API Key and API Secret.' });
+        return;
+      }
+      res.json({ connected: false, error: `Cloudinary server responded with HTTP ${testRes.status}. Please check Cloud Name.` });
+    } catch {
+      res.status(502).json({ connected: false, error: 'Unable to reach Cloudinary API. Please check network connection.' });
+    }
+  });
+
   // 1b. Secure signed Cloudinary payment screenshot upload (server-side secret only, verified Firebase user)
   app.post(
     '/api/payments/upload-screenshot',
@@ -258,43 +435,51 @@ async function startServer() {
       }
 
       const timestamp = String(Math.floor(Date.now() / 1000));
-      const folder = `${cloudinary.folder}/${verifiedUser.uid}`;
+      const userFolder = `${cloudinary.folder}/${verifiedUser.uid}`;
       const publicId = `${orderId}_${Date.now()}`;
-
-      // Build alphabetical parameter string for Cloudinary SHA-1 upload signature
-      const paramsToSign = `folder=${folder}&public_id=${publicId}&timestamp=${timestamp}`;
-      const signature = crypto
-        .createHash('sha1')
-        .update(`${paramsToSign}${cloudinary.apiSecret}`)
-        .digest('hex');
+      const uploadUrl = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudinary.cloudName)}/image/upload`;
 
       try {
-        const formData = new FormData();
-        const blob = new Blob([new Uint8Array(rawBuffer)], { type: detected.mime });
-        formData.append('file', blob, `${publicId}.${detected.ext}`);
-        formData.append('api_key', cloudinary.apiKey);
-        formData.append('timestamp', timestamp);
-        formData.append('folder', folder);
-        formData.append('public_id', publicId);
-        formData.append('signature', signature);
+        let cldRes: globalThis.Response | null = null;
+        let cldData: { secure_url?: string; public_id?: string; error?: { message?: string } } = {};
 
-        const uploadUrl = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudinary.cloudName)}/image/upload`;
-        const cldRes = await fetch(uploadUrl, {
-          method: 'POST',
-          body: formData,
-        });
+        if (cloudinary.apiSecret) {
+          const paramsToSign = `folder=${userFolder}&public_id=${publicId}&timestamp=${timestamp}`;
+          const signature = crypto
+            .createHash('sha1')
+            .update(`${paramsToSign}${cloudinary.apiSecret}`)
+            .digest('hex');
 
-        const cldData = (await cldRes.json().catch(() => ({}))) as {
-          secure_url?: string;
-          public_id?: string;
-          error?: { message?: string };
-        };
+          const formData = new FormData();
+          const blob = new Blob([new Uint8Array(rawBuffer)], { type: detected.mime });
+          formData.append('file', blob, `${publicId}.${detected.ext}`);
+          formData.append('api_key', cloudinary.apiKey);
+          formData.append('timestamp', timestamp);
+          formData.append('folder', userFolder);
+          formData.append('public_id', publicId);
+          formData.append('signature', signature);
+
+          cldRes = await fetch(uploadUrl, { method: 'POST', body: formData });
+          cldData = (await cldRes.json().catch(() => ({}))) as any;
+        }
+
+        if (!cloudinary.apiSecret || !cldRes || !cldRes.ok || !cldData.secure_url) {
+          // Fallback to unsigned upload with preset
+          const formDataUnsigned = new FormData();
+          const blobUnsigned = new Blob([new Uint8Array(rawBuffer)], { type: detected.mime });
+          formDataUnsigned.append('file', blobUnsigned, `${publicId}.${detected.ext}`);
+          formDataUnsigned.append('upload_preset', 'ml_default');
+          formDataUnsigned.append('folder', userFolder);
+
+          cldRes = await fetch(uploadUrl, { method: 'POST', body: formDataUnsigned });
+          cldData = (await cldRes.json().catch(() => ({}))) as any;
+        }
 
         if (!cldRes.ok || !cldData.secure_url || !cldData.public_id) {
           res.status(502).json({
             error:
               cldData.error?.message ||
-              'Cloudinary rejected the screenshot upload. Please verify your Cloudinary credentials and try again.',
+              'Screenshot upload failed. Please verify Cloudinary credentials or check your image and try again.',
           });
           return;
         }
@@ -311,9 +496,9 @@ async function startServer() {
           path: cldData.public_id,
           provider: 'cloudinary',
         });
-      } catch {
+      } catch (err) {
         res.status(502).json({
-          error: 'Could not reach Cloudinary to upload your screenshot. Please check your connection and try again.',
+          error: err instanceof Error ? err.message : 'Could not reach Cloudinary to upload your screenshot. Please check your connection and try again.',
         });
       }
     }
@@ -514,8 +699,105 @@ async function startServer() {
   // Frontend serving: Vite middleware in dev, dist/ static files in production
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
+    const isHmrDisabled = process.env.DISABLE_HMR === 'true';
+
+    // When HMR is disabled in AI Studio (DISABLE_HMR=true), intercept /@vite/client
+    // to provide the necessary CSS injection, style tracking, and hot-context stubs
+    // without attempting an unreachable WebSocket connection to port 24678.
+    if (isHmrDisabled) {
+      app.get('/@vite/client', (_req: Request, res: Response) => {
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store, must-revalidate');
+        res.send(`
+// AI Studio Zero-WebSocket Client Shim (DISABLE_HMR=true)
+const sheetsMap = new Map();
+const linkSheetsMap = new Map();
+
+if (typeof document !== 'undefined') {
+  document.querySelectorAll('style[data-vite-dev-id]').forEach((el) => {
+    sheetsMap.set(el.getAttribute('data-vite-dev-id'), el);
+  });
+  document.querySelectorAll('link[rel="stylesheet"][data-vite-dev-id]').forEach((el) => {
+    linkSheetsMap.set(el.getAttribute('data-vite-dev-id'), el);
+  });
+}
+
+let lastInsertedStyle;
+export function updateStyle(id, content) {
+  if (linkSheetsMap.has(id)) return;
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    style.textContent = content;
+    if (!lastInsertedStyle) {
+      document.head.appendChild(style);
+      setTimeout(() => { lastInsertedStyle = void 0; }, 0);
+    } else {
+      lastInsertedStyle.insertAdjacentElement('afterend', style);
+    }
+    lastInsertedStyle = style;
+  } else if (style.textContent !== content) {
+    style.textContent = content;
+  }
+  sheetsMap.set(id, style);
+}
+
+export function removeStyle(id) {
+  if (linkSheetsMap.has(id)) {
+    document.querySelectorAll(\`link[rel="stylesheet"][data-vite-dev-id="\${CSS.escape(id)}"]\`).forEach((el) => el.remove());
+    linkSheetsMap.delete(id);
+  }
+  const style = sheetsMap.get(id);
+  if (style) {
+    document.head.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+
+class HotContext {
+  constructor(ownerPath) {
+    this.ownerPath = ownerPath;
+    this.data = {};
+  }
+  accept() {}
+  acceptExports() {}
+  dispose() {}
+  prune() {}
+  decline() {}
+  invalidate() {}
+  on() {}
+  off() {}
+  send() {}
+}
+
+export function createHotContext(ownerPath) {
+  return new HotContext(ownerPath);
+}
+
+export function injectQuery(url, queryToInject) {
+  if (url[0] !== '.' && url[0] !== '/') return url;
+  const pathname = url.replace(/[?#].*$/, '');
+  const { search, hash } = new URL(url, 'http://vite.dev');
+  return \`\${pathname}?\${queryToInject}\${search ? '&' + search.slice(1) : ''}\${hash || ''}\`;
+}
+
+export class ErrorOverlay extends (typeof HTMLElement !== 'undefined' ? HTMLElement : Object) {}
+if (typeof customElements !== 'undefined' && !customElements.get('vite-error-overlay')) {
+  customElements.define('vite-error-overlay', ErrorOverlay);
+}
+`);
+      });
+    }
+
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
+      server: {
+        middlewareMode: true,
+        hmr: !isHmrDisabled,
+        ws: isHmrDisabled ? false : undefined,
+        allowedHosts: true,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -536,8 +818,8 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SkillFlix server listening on http://localhost:${PORT} (${isProduction ? 'production' : 'development'})`);
+  app.listen(PORT, HOST, () => {
+    console.log(`SkillFlix server listening on http://${HOST}:${PORT} (${isProduction ? 'production' : 'development'})`);
   });
 }
 

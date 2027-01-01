@@ -1,24 +1,22 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  AlertCircle,
   Award,
   BookOpen,
   Copy,
   ExternalLink,
-  Flame,
   GraduationCap,
   LogOut,
   Play,
   PlayCircle,
-  Receipt,
-  Settings,
-  Share2,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { formatMoney } from '../lib/dataService';
 import { isSafeUrl } from '../lib/firebase';
 import { flattenCourseEpisodes } from '../lib/videoUtils';
 import { CourseArtwork } from '../components/CourseArtwork';
+import { CourseCard } from '../components/CourseCard';
 
 type DashTab = 'courses' | 'orders' | 'referrals' | 'profile';
 type CourseFilter = 'all' | 'active' | 'completed';
@@ -43,9 +41,14 @@ export const UserDashboardPage: React.FC = () => {
   const {
     currentUser,
     courses,
+    publishedCourses,
+    categories,
     orders,
     currency,
+    setCurrency,
     paymentConfig,
+    loading,
+    firebaseConnectionState,
     updateOwnProfile,
     logout,
     notify,
@@ -63,6 +66,7 @@ export const UserDashboardPage: React.FC = () => {
 
   const [tab, setTab] = useState<DashTab>(() => resolveTab(requestedTab));
   const [courseFilter, setCourseFilter] = useState<CourseFilter>('all');
+  const [exploreCategory, setExploreCategory] = useState<string>('all');
   const [lastLessonsMap, setLastLessonsMap] = useState<Record<string, string>>({});
 
   const [displayName, setDisplayName] = useState(currentUser?.displayName || '');
@@ -85,16 +89,47 @@ export const UserDashboardPage: React.FC = () => {
     }
   }, [currentUser?.uid, currentUser?.displayName, currentUser?.phone, currentUser?.bio]);
 
+  const enrolledIdsSet = useMemo(
+    () => new Set(currentUser?.enrolledCourseIds || []),
+    [currentUser?.enrolledCourseIds]
+  );
+
   // Strictly only packages purchased/enrolled by the logged-in user
   const enrolledCourses = useMemo(
-    () => courses.filter((c) => currentUser?.enrolledCourseIds.includes(c.id)),
-    [courses, currentUser]
+    () => courses.filter((c) => enrolledIdsSet.has(c.id)),
+    [courses, enrolledIdsSet]
   );
 
   const myOrders = useMemo(
     () => orders.filter((o) => o.userId === currentUser?.uid),
     [orders, currentUser]
   );
+
+  // Available courses from live catalog that the user has not purchased yet
+  const availableCourses = useMemo(
+    () => publishedCourses.filter((c) => !enrolledIdsSet.has(c.id)),
+    [publishedCourses, enrolledIdsSet]
+  );
+
+  const exploreCategoryOptions = useMemo(() => {
+    const presentIds = new Set(availableCourses.map((c) => c.categoryId));
+    const ordered = categories.filter((cat) => presentIds.has(cat.id));
+    return ordered.map((cat) => ({ id: cat.id, name: cat.name }));
+  }, [availableCourses, categories]);
+
+  useEffect(() => {
+    if (
+      exploreCategory !== 'all' &&
+      !exploreCategoryOptions.some((opt) => opt.id === exploreCategory)
+    ) {
+      setExploreCategory('all');
+    }
+  }, [exploreCategory, exploreCategoryOptions]);
+
+  const filteredAvailableCourses = useMemo(() => {
+    if (exploreCategory === 'all') return availableCourses;
+    return availableCourses.filter((c) => c.categoryId === exploreCategory);
+  }, [availableCourses, exploreCategory]);
 
   const courseStats = useMemo(() => {
     const completedSet = new Set(currentUser?.completedLessonIds || []);
@@ -147,7 +182,7 @@ export const UserDashboardPage: React.FC = () => {
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#060911] pb-20 text-slate-100">
-      {/* Ambient cyan-blue washes */}
+      {/* Ambient cyan-blue-purple washes */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -left-24 top-0 h-80 w-80 rounded-full bg-cyan-500/[0.12] blur-[110px]"
@@ -156,13 +191,17 @@ export const UserDashboardPage: React.FC = () => {
         aria-hidden="true"
         className="pointer-events-none absolute -right-24 top-48 h-80 w-80 rounded-full bg-blue-600/[0.11] blur-[120px]"
       />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 top-[34rem] h-72 w-72 -translate-x-1/2 rounded-full bg-purple-600/[0.1] blur-[130px]"
+      />
 
       <div className="relative z-10 mx-auto max-w-6xl px-4 pt-6 sm:px-6 sm:pt-9">
         {/* Learning Dashboard Header */}
-        <section className="relative overflow-hidden rounded-3xl border border-cyan-400/15 bg-gradient-to-br from-[#0D1729]/95 via-[#0A111F]/95 to-[#081322]/95 p-5 shadow-[0_20px_54px_rgba(0,0,0,0.48)] sm:p-7">
+        <section className="relative overflow-hidden rounded-3xl border border-cyan-400/15 bg-gradient-to-br from-[#0D1729]/95 via-[#0A111F]/95 to-[#110D28]/95 p-5 shadow-[0_20px_54px_rgba(0,0,0,0.48)] sm:p-7">
           <div
             aria-hidden="true"
-            className="absolute inset-x-0 top-0 h-[2px] w-full bg-gradient-to-r from-cyan-400 via-sky-500 to-blue-600"
+            className="absolute inset-x-0 top-0 h-[2px] w-full bg-gradient-to-r from-cyan-400 via-blue-500 to-purple-500"
           />
           <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
             <div>
@@ -189,18 +228,6 @@ export const UserDashboardPage: React.FC = () => {
                   {enrolledCourses.length === 1 ? 'Package' : 'Packages'}
                 </span>
               </div>
-
-              <button
-                type="button"
-                onClick={async () => {
-                  await logout();
-                  navigate('/');
-                }}
-                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.12] bg-white/[0.05] px-4 py-2.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-white/[0.12] hover:text-white"
-              >
-                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                Sign Out
-              </button>
             </div>
           </div>
         </section>
@@ -209,9 +236,6 @@ export const UserDashboardPage: React.FC = () => {
         <div className="mt-5 flex items-center gap-2 overflow-x-auto pb-1">
           {[
             { id: 'courses' as DashTab, label: 'My Courses', icon: BookOpen },
-            { id: 'orders' as DashTab, label: 'Order History', icon: Receipt },
-            { id: 'referrals' as DashTab, label: 'Affiliate & Referrals', icon: Share2 },
-            { id: 'profile' as DashTab, label: 'Profile Settings', icon: Settings },
           ].map((item) => (
             <button
               key={item.id}
@@ -219,7 +243,7 @@ export const UserDashboardPage: React.FC = () => {
               onClick={() => setTab(item.id)}
               className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2.5 text-xs font-semibold transition-all ${
                 tab === item.id
-                  ? 'border-cyan-300/40 bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-[0_6px_20px_rgba(6,182,212,0.3)]'
+                  ? 'border-cyan-300/40 bg-gradient-to-r from-cyan-500 via-blue-600 to-purple-600 text-white shadow-[0_6px_20px_rgba(6,182,212,0.3)]'
                   : 'border-white/[0.09] bg-white/[0.04] text-slate-300 hover:bg-white/[0.08] hover:text-white'
               }`}
             >
@@ -229,178 +253,293 @@ export const UserDashboardPage: React.FC = () => {
           ))}
         </div>
 
-        {/* ---- TAB: MY COURSES (PACKAGE-BASED GRID) ---- */}
+        {/* ---- TAB: MY COURSES (PURCHASED + AUTOMATIC COURSE DISCOVERY) ---- */}
         {tab === 'courses' && (
-          <div className="mt-6 space-y-6">
+          <div className="mt-6 space-y-8">
+            {/* Section 1: Purchased Courses (when user has >= 1) */}
             {enrolledCourses.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                  {[
-                    { id: 'all' as CourseFilter, label: `All Packages (${courseStats.items.length})` },
-                    { id: 'active' as CourseFilter, label: `Active (${courseStats.activeCount})` },
-                    { id: 'completed' as CourseFilter, label: `Completed (${courseStats.completedCount})` },
-                  ].map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => setCourseFilter(f.id)}
-                      className={`shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-xs font-semibold transition-all ${
-                        courseFilter === f.id
-                          ? 'border-cyan-300/35 bg-cyan-500/20 text-cyan-100 shadow-[0_0_16px_rgba(6,182,212,0.2)]'
-                          : 'border-white/[0.08] bg-white/[0.03] text-slate-400 hover:bg-white/[0.07] hover:text-slate-200'
-                      }`}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
+              <section aria-label="Your purchased courses" className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-lg font-bold text-white sm:text-xl">
+                      Your Purchased Courses
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-400">
+                      Pick up right where you left off in your enrolled packages.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    {[
+                      { id: 'all' as CourseFilter, label: `All (${courseStats.items.length})` },
+                      { id: 'active' as CourseFilter, label: `Active (${courseStats.activeCount})` },
+                      { id: 'completed' as CourseFilter, label: `Completed (${courseStats.completedCount})` },
+                    ].map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setCourseFilter(f.id)}
+                        className={`shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-xs font-semibold transition-all ${
+                          courseFilter === f.id
+                            ? 'border-cyan-300/35 bg-cyan-500/20 text-cyan-100 shadow-[0_0_16px_rgba(6,182,212,0.2)]'
+                            : 'border-white/[0.08] bg-white/[0.03] text-slate-400 hover:bg-white/[0.07] hover:text-slate-200'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <p className="hidden text-xs text-slate-400 sm:block">
-                  Tap any package to open its episodes
-                </p>
-              </div>
-            )}
 
-            {enrolledCourses.length === 0 ? (
-              <div className="rounded-3xl border border-white/[0.08] bg-[#0C1220]/90 p-10 text-center shadow-[0_18px_46px_rgba(0,0,0,0.4)] animate-fade-slide sm:p-12">
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-cyan-400/25 bg-cyan-500/12 text-cyan-300">
-                  <BookOpen className="h-7 w-7" aria-hidden="true" />
-                </div>
-                <h2 className="mt-4 font-display text-xl font-bold text-white">
-                  No packages purchased yet
-                </h2>
-                <p className="mx-auto mt-2 max-w-md text-sm text-slate-400">
-                  Choose a Skill Flix package to unlock all of its video episodes and track your progress here.
-                </p>
-                <Link
-                  to="/courses"
-                  className="mt-6 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-cyan-500 to-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-[0_8px_22px_rgba(6,182,212,0.34)] transition-transform hover:-translate-y-0.5"
-                >
-                  Browse Course Packages
-                </Link>
-              </div>
-            ) : courseStats.filtered.length === 0 ? (
-              <div className="rounded-3xl border border-white/[0.08] bg-[#0C1220]/85 p-10 text-center text-sm text-slate-400">
-                {courseFilter === 'completed'
-                  ? 'You have not completed a package yet. Finish all episodes in an active package to see it here.'
-                  : 'All your purchased packages are completed! Great work.'}
-              </div>
-            ) : (
-              /* 2-column mobile-friendly package cards */
-              <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
-                {courseStats.filtered.map((item, idx) => {
-                  const { course, done, total, pct, isCompleted, resumeLesson } = item;
-                  const packageUrl = `/courses/${course.slug}`;
-                  const resumeUrl =
-                    resumeLesson && !isCompleted
-                      ? `/courses/${course.slug}?episode=${encodeURIComponent(resumeLesson.id)}`
-                      : packageUrl;
+                {courseStats.filtered.length === 0 ? (
+                  <div className="rounded-3xl border border-white/[0.08] bg-[#0C1220]/85 p-8 text-center text-sm text-slate-400">
+                    {courseFilter === 'completed'
+                      ? 'You have not completed a package yet. Finish all episodes in an active package to see it here.'
+                      : 'All your purchased packages are completed! Great work.'}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
+                    {courseStats.filtered.map((item, idx) => {
+                      const { course, done, total, pct, isCompleted, resumeLesson } = item;
+                      const packageUrl = `/courses/${course.slug}`;
+                      const resumeUrl =
+                        resumeLesson && !isCompleted
+                          ? `/courses/${course.slug}?episode=${encodeURIComponent(resumeLesson.id)}`
+                          : packageUrl;
 
-                  return (
-                    <article
-                      key={course.id}
-                      style={{ animationDelay: `${idx * 45}ms` }}
-                      className="group flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-b from-[#0E1728]/95 to-[#0A101C]/95 shadow-[0_14px_36px_rgba(0,0,0,0.44)] transition-all duration-200 hover:-translate-y-0.5 hover:border-cyan-400/40 hover:shadow-[0_18px_42px_-10px_rgba(6,182,212,0.3)] animate-fade-slide sm:rounded-3xl"
-                    >
-                      <Link to={packageUrl} className="relative block overflow-hidden">
-                        <CourseArtwork
-                          course={course}
-                          className="aspect-[16/10] w-full"
-                        />
-                        {isCompleted && (
-                          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-emerald-500/90 px-2 py-0.5 text-[10px] font-bold text-white shadow-md backdrop-blur-sm sm:left-3 sm:top-3 sm:px-2.5 sm:py-1">
-                            <Award className="h-3 w-3" aria-hidden="true" />
-                            Done
-                          </span>
-                        )}
-                        <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-md border border-cyan-400/30 bg-[#060B14]/85 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-200 backdrop-blur-sm tabular-nums sm:bottom-2.5 sm:right-2.5">
-                          <PlayCircle className="h-3 w-3 text-cyan-400" aria-hidden="true" />
-                          {total} {total === 1 ? 'Ep' : 'Eps'}
-                        </span>
-                      </Link>
-
-                      <div className="flex flex-1 flex-col p-3 sm:p-5">
-                        <Link to={packageUrl} className="block">
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-cyan-400 sm:text-[11px]">
-                            {course.level}
-                          </p>
-                          <h2 className="mt-1 line-clamp-2 font-display text-sm font-bold leading-snug text-white transition-colors group-hover:text-cyan-200 sm:text-lg">
-                            {course.title}
-                          </h2>
-                        </Link>
-
-                        <div className="mt-3 space-y-1.5 sm:mt-4">
-                          <div className="flex items-center justify-between text-[10px] sm:text-xs">
-                            <span className="text-slate-400 tabular-nums">
-                              {done}/{total} episodes
-                            </span>
+                      return (
+                        <article
+                          key={course.id}
+                          style={{ animationDelay: `${idx * 45}ms` }}
+                          className="group flex flex-col overflow-hidden rounded-2xl border border-cyan-400/20 bg-gradient-to-b from-[#0E1728]/95 to-[#0A101C]/95 shadow-[0_14px_36px_rgba(0,0,0,0.44)] transition-all duration-200 hover:-translate-y-0.5 hover:border-cyan-400/45 hover:shadow-[0_18px_42px_-10px_rgba(6,182,212,0.3)] animate-fade-slide sm:rounded-3xl"
+                        >
+                          <Link to={packageUrl} className="relative block overflow-hidden">
+                            <CourseArtwork
+                              course={course}
+                              className="aspect-[16/10] w-full"
+                            />
                             <span
-                              className={`font-mono font-bold tabular-nums ${
-                                isCompleted ? 'text-emerald-300' : 'text-cyan-300'
+                              className={`absolute left-3 top-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold text-white shadow-md backdrop-blur-sm ${
+                                isCompleted ? 'bg-emerald-500/90' : 'bg-cyan-500/85'
                               }`}
                             >
-                              {pct}%
+                              <Award className="h-3 w-3" aria-hidden="true" />
+                              {isCompleted ? 'Completed' : 'Enrolled'}
                             </span>
-                          </div>
-                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08] sm:h-2">
-                            <div
-                              className={`h-full rounded-full transition-all duration-500 ${
-                                isCompleted
-                                  ? 'bg-gradient-to-r from-emerald-500 to-teal-300'
-                                  : 'bg-gradient-to-r from-cyan-400 to-blue-500'
-                              }`}
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
-
-                        <div className="mt-auto flex flex-col gap-2 pt-3 sm:pt-4">
-                          <Link
-                            to={resumeUrl}
-                            className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-bold text-white transition-all sm:rounded-full sm:py-2.5 sm:text-xs ${
-                              isCompleted
-                                ? 'border border-emerald-400/35 bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/30'
-                                : 'bg-gradient-to-r from-cyan-500 to-blue-600 shadow-[0_6px_18px_rgba(6,182,212,0.3)] hover:brightness-110'
-                            }`}
-                          >
-                            <Play className="h-3 w-3 fill-current" aria-hidden="true" />
-                            {isCompleted ? 'Open Package' : 'Open Episodes'}
+                            <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-md border border-cyan-400/30 bg-[#060B14]/85 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-200 backdrop-blur-sm tabular-nums">
+                              <PlayCircle className="h-3 w-3 text-cyan-400" aria-hidden="true" />
+                              {total} {total === 1 ? 'Ep' : 'Eps'}
+                            </span>
                           </Link>
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
+
+                          <div className="flex flex-1 flex-col p-4 sm:p-5">
+                            <Link to={packageUrl} className="block">
+                              <p className="text-[11px] font-semibold uppercase tracking-wider text-cyan-400">
+                                {course.categoryName} · {course.level}
+                              </p>
+                              <h3 className="mt-1 line-clamp-2 font-display text-base font-bold leading-snug text-white transition-colors group-hover:text-cyan-200 sm:text-lg">
+                                {course.title}
+                              </h3>
+                            </Link>
+
+                            <div className="mt-4 space-y-1.5">
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="text-slate-400 tabular-nums">
+                                  {done}/{total} episodes
+                                </span>
+                                <span
+                                  className={`font-mono font-bold tabular-nums ${
+                                    isCompleted ? 'text-emerald-300' : 'text-cyan-300'
+                                  }`}
+                                >
+                                  {pct}%
+                                </span>
+                              </div>
+                              <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.08]">
+                                <div
+                                  className={`h-full rounded-full transition-all duration-500 ${
+                                    isCompleted
+                                      ? 'bg-gradient-to-r from-emerald-500 to-teal-300'
+                                      : 'bg-gradient-to-r from-cyan-400 via-blue-500 to-purple-500'
+                                  }`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                            </div>
+
+                            <div className="mt-auto pt-4">
+                              <Link
+                                to={resumeUrl}
+                                className={`inline-flex w-full items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-bold text-white transition-all ${
+                                  isCompleted
+                                    ? 'border border-emerald-400/35 bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/30'
+                                    : 'bg-gradient-to-r from-cyan-500 via-blue-600 to-purple-600 shadow-[0_6px_18px_rgba(6,182,212,0.3)] hover:brightness-110'
+                                }`}
+                              >
+                                <Play className="h-3 w-3 fill-current" aria-hidden="true" />
+                                Continue Learning
+                              </Link>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
             )}
 
-            {/* Compact Keep Learning Motivational Section */}
+            {/* Section 2: Explore All Skill Programs (matching CoursesPage design & CourseCard grid) */}
             <section
-              aria-label="Keep learning motivation"
-              className="flex flex-col justify-between gap-4 rounded-3xl border border-cyan-400/20 bg-gradient-to-r from-[#0C1829]/90 via-[#0A1322]/90 to-[#0B1628]/90 p-5 shadow-[0_14px_38px_rgba(0,0,0,0.36)] sm:flex-row sm:items-center sm:p-6"
+              aria-label="Explore all skill programs"
+              className="overflow-hidden rounded-3xl border border-purple-500/20 bg-[#000000] shadow-[0_24px_60px_rgba(0,0,0,0.5)]"
             >
-              <div className="flex items-start gap-3.5">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-500/25 to-blue-600/25 text-cyan-300 ring-1 ring-cyan-300/25">
-                  <Flame className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <h3 className="font-display text-sm font-bold text-white sm:text-base">
-                    Keep Learning
-                  </h3>
-                  <p className="mt-0.5 text-xs leading-relaxed text-slate-300 sm:text-sm">
-                    {enrolledCourses.length === 0
-                      ? 'Every skill starts with Episode 01. Pick a package and start building momentum today.'
-                      : courseStats.activeCount > 0
-                        ? `You have ${courseStats.activeCount} active ${courseStats.activeCount === 1 ? 'package' : 'packages'} in progress. Watch one episode a day to compound fast.`
-                        : 'Awesome work completing all your purchased packages! Explore new packages to keep growing.'}
-                  </p>
+              {/* Royal purple header band */}
+              <div className="bg-hero-royal px-5 pb-10 pt-10 text-white sm:px-8 sm:pb-12 sm:pt-12">
+                <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+                  <div>
+                    <p className="text-sm font-semibold text-purple-200">Course Catalog</p>
+                    <h2 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-5xl">
+                      Explore All <span className="text-brand-light-gradient">Skill Programs</span>
+                    </h2>
+                    <p className="mt-3 max-w-2xl text-sm text-purple-100/80 sm:text-base">
+                      Browse every published course on Skill Flix.
+                    </p>
+                  </div>
+
+                  <div className="inline-flex self-start rounded-full border border-white/20 bg-white/10 p-1 backdrop-blur-md">
+                    <button
+                      type="button"
+                      onClick={() => setCurrency('INR')}
+                      className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+                        currency === 'INR' ? 'bg-white text-[#2A0A6D]' : 'text-purple-100 hover:text-white'
+                      }`}
+                    >
+                      ₹ INR
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCurrency('USD')}
+                      className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+                        currency === 'USD' ? 'bg-white text-[#2A0A6D]' : 'text-purple-100 hover:text-white'
+                      }`}
+                    >
+                      $ USD
+                    </button>
+                  </div>
                 </div>
               </div>
-              <Link
-                to="/courses"
-                className="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-cyan-400/25 bg-cyan-500/10 px-5 py-2.5 text-xs font-semibold text-cyan-100 transition-colors hover:bg-cyan-500/20"
-              >
-                Explore Packages
-              </Link>
+
+              <div className="px-5 pb-12 pt-8 sm:px-8">
+                {/* Category Filter Pills */}
+                {exploreCategoryOptions.length > 1 && (
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    <button
+                      type="button"
+                      onClick={() => setExploreCategory('all')}
+                      className={`shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-xs font-semibold transition-all ${
+                        exploreCategory === 'all'
+                          ? 'border-purple-400/50 bg-brand-gradient text-white shadow-violet-glow'
+                          : 'border-white/15 bg-white/[0.06] text-purple-100/80 hover:bg-white/12 hover:text-white'
+                      }`}
+                    >
+                      All Courses ({availableCourses.length})
+                    </button>
+                    {exploreCategoryOptions.map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setExploreCategory(cat.id)}
+                        className={`shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-xs font-semibold transition-all ${
+                          exploreCategory === cat.id
+                            ? 'border-purple-400/50 bg-brand-gradient text-white shadow-violet-glow'
+                            : 'border-white/15 bg-white/[0.06] text-purple-100/80 hover:bg-white/12 hover:text-white'
+                        }`}
+                      >
+                        {cat.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <p className="mt-5 text-xs font-medium text-slate-300 tabular-nums">
+                  Showing {filteredAvailableCourses.length} of {availableCourses.length} published courses
+                </p>
+
+                {/* Loading / Offline / Empty / CourseCard Grid */}
+                {loading && publishedCourses.length === 0 ? (
+                  <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+                    {[0, 1, 2].map((skeleton) => (
+                      <div
+                        key={skeleton}
+                        className="overflow-hidden rounded-3xl border border-purple-900/[0.08] bg-white"
+                      >
+                        <div className="aspect-[4/3] w-full animate-pulse bg-purple-100" />
+                        <div className="space-y-3 p-6">
+                          <div className="h-3 w-24 animate-pulse rounded-full bg-purple-100" />
+                          <div className="h-5 w-3/4 animate-pulse rounded-full bg-slate-200" />
+                          <div className="h-3 w-full animate-pulse rounded-full bg-slate-100" />
+                          <div className="h-9 w-full animate-pulse rounded-full bg-purple-100" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : firebaseConnectionState === 'offline' && publishedCourses.length === 0 ? (
+                  <div className="mt-8 rounded-3xl border border-amber-300/30 bg-white p-10 text-center shadow-card-soft">
+                    <AlertCircle className="mx-auto h-8 w-8 text-amber-500" aria-hidden="true" />
+                    <p className="mt-3 font-display text-lg font-bold text-[#0E0A1F]">
+                      Unable to load courses right now
+                    </p>
+                    <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">
+                      Please check your internet connection and refresh the page to fetch the latest SkillFlix catalog.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => window.location.reload()}
+                      className="mt-5 rounded-full bg-brand-gradient px-5 py-2.5 text-xs font-semibold text-white shadow-violet-glow"
+                    >
+                      Retry Loading
+                    </button>
+                  </div>
+                ) : availableCourses.length === 0 && enrolledCourses.length > 0 ? (
+                  <div className="mt-8 rounded-3xl border border-purple-200 bg-white p-10 text-center shadow-card-soft">
+                    <Award className="mx-auto h-8 w-8 text-[#7B1FFE]" aria-hidden="true" />
+                    <p className="mt-2 font-display text-lg font-bold text-[#0E0A1F]">
+                      You have unlocked every published package!
+                    </p>
+                    <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">
+                      All currently published courses are active in your purchased library above.
+                    </p>
+                  </div>
+                ) : filteredAvailableCourses.length === 0 ? (
+                  <div className="mt-8 rounded-3xl border border-purple-200 bg-white p-14 text-center shadow-card-soft">
+                    <p className="font-display text-lg font-bold text-[#0E0A1F]">
+                      {publishedCourses.length === 0
+                        ? 'No published courses available yet'
+                        : 'No matching courses found'}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-600">
+                      {publishedCourses.length === 0
+                        ? 'Please check back shortly for new Skill Flix programs.'
+                        : 'Try choosing a different category.'}
+                    </p>
+                    {exploreCategory !== 'all' && (
+                      <button
+                        type="button"
+                        onClick={() => setExploreCategory('all')}
+                        className="mt-5 rounded-full bg-brand-gradient px-5 py-2.5 text-xs font-semibold text-white shadow-violet-glow"
+                      >
+                        Reset Filter
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+                    {filteredAvailableCourses.map((course) => (
+                      <CourseCard key={course.id} course={course} />
+                    ))}
+                  </div>
+                )}
+              </div>
             </section>
           </div>
         )}
@@ -624,13 +763,26 @@ export const UserDashboardPage: React.FC = () => {
                 className="mt-1.5 w-full rounded-2xl border border-white/[0.12] bg-[#070B14] px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
               />
             </div>
-            <button
-              type="submit"
-              disabled={savingProfile}
-              className="rounded-full bg-gradient-to-r from-cyan-500 to-blue-600 px-7 py-3 text-sm font-bold text-white shadow-[0_8px_22px_rgba(6,182,212,0.34)] disabled:opacity-60"
-            >
-              {savingProfile ? 'Saving...' : 'Save Profile'}
-            </button>
+            <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
+              <button
+                type="submit"
+                disabled={savingProfile}
+                className="rounded-full bg-gradient-to-r from-cyan-500 to-blue-600 px-7 py-3 text-sm font-bold text-white shadow-[0_8px_22px_rgba(6,182,212,0.34)] disabled:opacity-60"
+              >
+                {savingProfile ? 'Saving...' : 'Save Profile'}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await logout();
+                  navigate('/');
+                }}
+                className="inline-flex items-center gap-2 rounded-full border border-rose-500/30 bg-rose-500/10 px-6 py-3 text-sm font-semibold text-rose-300 transition-colors hover:bg-rose-500/20 hover:text-rose-200"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                Sign Out
+              </button>
+            </div>
           </form>
         )}
       </div>
