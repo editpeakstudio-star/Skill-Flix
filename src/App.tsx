@@ -9,6 +9,7 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { HomePage } from './pages/HomePage';
 import { ReferralTracker } from './components/ReferralTracker';
 import { lazyWithRetry } from './lib/lazyWithRetry';
+import { SEO } from './components/SEO';
 
 const CoursesPage = lazyWithRetry(() => import('./pages/CoursesPage').then((m) => ({ default: m.CoursesPage })));
 const CourseDetailPage = lazyWithRetry(() => import('./pages/CourseDetailPage').then((m) => ({ default: m.CourseDetailPage })));
@@ -47,6 +48,7 @@ function ScrollToTop() {
 function PublicLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col bg-[#F6F2FF] text-[#0E0A1F] overflow-x-hidden">
+      <SEO />
       <Navbar />
       <main className="flex-1">{children}</main>
       <Footer />

@@ -1,13 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
   <defs>
-    <linearGradient id="sf-violet-grad" x1="8" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#C084FC"/>
-      <stop offset="50%" stop-color="#8B5CF6"/>
+    <linearGradient id="sf-bg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E0A47"/>
+      <stop offset="50%" stop-color="#130530"/>
+      <stop offset="100%" stop-color="#0E0424"/>
+    </linearGradient>
+    <linearGradient id="sf-outer" x1="16" y1="16" x2="112" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D8B4FE"/>
+      <stop offset="45%" stop-color="#9333EA"/>
       <stop offset="100%" stop-color="#6D28D9"/>
     </linearGradient>
+    <linearGradient id="sf-inner" x1="36" y1="36" x2="92" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98"/>
+      <stop offset="100%" stop-color="#E9D5FF" stop-opacity="0.6"/>
+    </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="16" fill="#160434"/>
-  <rect x="2" y="2" width="60" height="60" rx="14" stroke="url(#sf-violet-grad)" stroke-opacity="0.5" stroke-width="2"/>
-  <path d="M21 15L49 32L21 49V15Z" stroke="url(#sf-violet-grad)" stroke-width="6" stroke-linejoin="round" fill="url(#sf-violet-grad)" fill-opacity="0.25"/>
-  <path d="M26 24L40 32L26 40V24Z" fill="#FFFFFF" fill-opacity="0.92"/>
+  <rect width="128" height="128" rx="32" fill="url(#sf-bg)"/>
+  <rect x="4" y="4" width="120" height="120" rx="28" stroke="url(#sf-outer)" stroke-opacity="0.45" stroke-width="3"/>
+  <path
+    d="M36 28L100 64L36 100V28Z"
+    fill="url(#sf-outer)"
+    stroke="url(#sf-outer)"
+    stroke-width="12"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M48 48L78 64L48 80V48Z"
+    fill="url(#sf-inner)"
+  />
 </svg>
