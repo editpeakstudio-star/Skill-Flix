@@ -1,6 +1,13 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import {
+  buildLoginUrl,
+  COURSE_ACCESS_AUTH_MESSAGE,
+  ENROLL_AUTH_MESSAGE,
+  getSafeInternalRedirect,
+  isCourseReturnPath,
+} from '../lib/authRedirect';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -20,10 +27,35 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
   }
 
   if (!currentUser) {
+    const targetPath = getSafeInternalRedirect(
+      `${location.pathname}${location.search}${location.hash}`,
+      '/dashboard'
+    );
+
+    if (requireAdmin) {
+      return (
+        <Navigate
+          to="/admin/login"
+          state={{ from: targetPath }}
+          replace
+        />
+      );
+    }
+
+    const isCoursePath = isCourseReturnPath(targetPath);
+    const hasEnrollIntent =
+      location.search.includes('enroll=') || location.search.includes('checkout=');
+    const reason = isCoursePath ? (hasEnrollIntent ? 'enroll' : 'course') : undefined;
+    const authMessage = isCoursePath
+      ? hasEnrollIntent
+        ? ENROLL_AUTH_MESSAGE
+        : COURSE_ACCESS_AUTH_MESSAGE
+      : undefined;
+
     return (
       <Navigate
-        to={requireAdmin ? '/admin/login' : '/login'}
-        state={{ from: location.pathname }}
+        to={buildLoginUrl(targetPath, reason)}
+        state={{ from: targetPath, ...(authMessage ? { authMessage } : {}) }}
         replace
       />
     );

@@ -1,7 +1,15 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Clock, PlayCircle, Star } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import {
+  buildCourseLoginState,
+  buildCourseLoginUrl,
+  buildEnrollLoginState,
+  buildEnrollLoginUrl,
+  COURSE_ACCESS_AUTH_MESSAGE,
+  ENROLL_AUTH_MESSAGE,
+} from '../lib/authRedirect';
 import { formatMoney } from '../lib/dataService';
 import type { Course } from '../types';
 import { CourseArtwork } from './CourseArtwork';
@@ -12,7 +20,8 @@ interface CourseCardProps {
 }
 
 export const CourseCard: React.FC<CourseCardProps> = ({ course, variant = 'light' }) => {
-  const { currency } = useApp();
+  const { currency, currentUser, loading, notify } = useApp();
+  const navigate = useNavigate();
   const displayPrice = formatMoney(course.priceInr, course.priceUsd, currency);
   const displayOriginal = formatMoney(course.originalPriceInr, course.originalPriceUsd, currency);
   const hasDiscount =
@@ -21,6 +30,37 @@ export const CourseCard: React.FC<CourseCardProps> = ({ course, variant = 'light
       : course.originalPriceUsd > course.priceUsd;
 
   const isFeatured = variant === 'featured';
+  const coursePath = `/courses/${course.slug}`;
+
+  const handleEnrollClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      if (!loading && !currentUser) {
+        e.preventDefault();
+        notify('Sign in required', ENROLL_AUTH_MESSAGE, 'info');
+        navigate(buildEnrollLoginUrl(coursePath), {
+          state: buildEnrollLoginState(coursePath),
+        });
+      }
+      return;
+    }
+    if (!loading && !currentUser) {
+      e.preventDefault();
+      notify('Sign in required', ENROLL_AUTH_MESSAGE, 'info');
+      navigate(buildEnrollLoginUrl(coursePath), {
+        state: buildEnrollLoginState(coursePath),
+      });
+    }
+  };
+
+  const handleCourseClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!loading && !currentUser) {
+      e.preventDefault();
+      notify('Sign in required', COURSE_ACCESS_AUTH_MESSAGE, 'info');
+      navigate(buildCourseLoginUrl(coursePath), {
+        state: buildCourseLoginState(coursePath),
+      });
+    }
+  };
 
   return (
     <article
@@ -30,7 +70,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({ course, variant = 'light
           : 'border-purple-900/[0.08] bg-white text-[#0E0A1F] shadow-card-soft hover:border-purple-400/40'
       }`}
     >
-      <Link to={`/courses/${course.slug}`} className="block aspect-[4/3] w-full overflow-hidden">
+      <Link to={coursePath} onClick={handleCourseClick} className="block aspect-[4/3] w-full overflow-hidden">
         <CourseArtwork course={course} className="h-full w-full" />
       </Link>
 
@@ -45,7 +85,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({ course, variant = 'light
           <span className="shrink-0">{course.level}</span>
         </div>
 
-        <Link to={`/courses/${course.slug}`} className="mt-2 block">
+        <Link to={coursePath} onClick={handleCourseClick} className="mt-2 block">
           <h3
             className={`font-display text-xl font-bold tracking-tight transition-colors ${
               isFeatured
@@ -108,7 +148,8 @@ export const CourseCard: React.FC<CourseCardProps> = ({ course, variant = 'light
             )}
           </div>
           <Link
-            to={`/courses/${course.slug}`}
+            to={coursePath}
+            onClick={handleEnrollClick}
             className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
               isFeatured
                 ? 'bg-white text-[#2A0A6D] hover:bg-purple-100'

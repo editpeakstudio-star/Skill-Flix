@@ -3,6 +3,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import {
   INITIAL_SETTINGS,
 } from '../data/seedData';
+import { ENROLL_AUTH_MESSAGE } from '../lib/authRedirect';
 import {
   deleteCategoryRemote,
   deleteCourseRemote,
@@ -559,8 +560,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       paymentMeta?: OrderPaymentMeta,
       orderIdOverride?: string
     ) => {
-      if (!currentUser) {
-        throw new Error('Please sign in to submit an enrollment order.');
+      if (!currentUser || !currentUser.uid) {
+        throw new PaymentVerificationError('AUTH_REQUIRED', ENROLL_AUTH_MESSAGE);
+      }
+      if (isFirebaseConfigured && (!auth?.currentUser || auth.currentUser.uid !== currentUser.uid)) {
+        throw new PaymentVerificationError('AUTH_REQUIRED', ENROLL_AUTH_MESSAGE);
       }
       const orderId = orderIdOverride && orderIdOverride.trim() ? orderIdOverride.trim() : uid('ord');
       const orderNum = `SF-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;

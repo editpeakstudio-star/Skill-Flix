@@ -68,8 +68,26 @@ export default function App() {
               {/* Public Storefront Routes */}
               <Route path="/" element={<PublicLayout><HomePage /></PublicLayout>} />
               <Route path="/courses" element={<PublicLayout><CoursesPage /></PublicLayout>} />
-              <Route path="/courses/:slug" element={<PublicLayout><CourseDetailPage /></PublicLayout>} />
-              <Route path="/course/:slug" element={<PublicLayout><CourseDetailPage /></PublicLayout>} />
+              <Route
+                path="/courses/:slug"
+                element={
+                  <PublicLayout>
+                    <ProtectedRoute>
+                      <CourseDetailPage />
+                    </ProtectedRoute>
+                  </PublicLayout>
+                }
+              />
+              <Route
+                path="/course/:slug"
+                element={
+                  <PublicLayout>
+                    <ProtectedRoute>
+                      <CourseDetailPage />
+                    </ProtectedRoute>
+                  </PublicLayout>
+                }
+              />
               <Route path="/about" element={<PublicLayout><AboutPage /></PublicLayout>} />
               <Route path="/affiliate" element={<PublicLayout><AffiliateProgramPage /></PublicLayout>} />
               <Route path="/leaderboard" element={<PublicLayout><LeaderboardPage /></PublicLayout>} />

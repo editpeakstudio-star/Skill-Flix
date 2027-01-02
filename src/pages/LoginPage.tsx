@@ -1,14 +1,37 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff } from 'lucide-react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Eye, EyeOff, Info } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import {
+  COURSE_ACCESS_AUTH_MESSAGE,
+  ENROLL_AUTH_MESSAGE,
+  getSafeInternalRedirect,
+  isCourseReturnPath,
+  type LoginRedirectState,
+} from '../lib/authRedirect';
 import { Logo } from '../components/Logo';
 
 export const LoginPage: React.FC = () => {
   const { currentUser, isVerifiedAdmin, loading, login, resetPassword, notify } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as { from?: string } | null)?.from || '/dashboard';
+  const [searchParams] = useSearchParams();
+  const routeState = (location.state as LoginRedirectState | null) || null;
+  const rawNext = routeState?.from || searchParams.get('next');
+  const from = getSafeInternalRedirect(rawNext, '/dashboard');
+  const reason = searchParams.get('reason');
+  const authMessage =
+    routeState?.authMessage ||
+    (reason === 'enroll'
+      ? ENROLL_AUTH_MESSAGE
+      : reason === 'course'
+        ? COURSE_ACCESS_AUTH_MESSAGE
+        : '');
+  const registerSearch = searchParams.toString() ? `?${searchParams.toString()}` : '';
+  const resolvePostLoginTarget = (isAdmin: boolean) => {
+    if (isCourseReturnPath(from)) return from;
+    return isAdmin ? '/admin' : from === '/admin' ? '/dashboard' : from;
+  };
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -18,10 +41,7 @@ export const LoginPage: React.FC = () => {
 
   useEffect(() => {
     if (!loading && currentUser) {
-      navigate(
-        isVerifiedAdmin ? '/admin' : from === '/admin' ? '/dashboard' : from,
-        { replace: true }
-      );
+      navigate(resolvePostLoginTarget(isVerifiedAdmin), { replace: true });
     }
   }, [loading, currentUser, isVerifiedAdmin, from, navigate]);
 
@@ -31,10 +51,7 @@ export const LoginPage: React.FC = () => {
     setSubmitting(true);
     try {
       const profile = await login(email, password);
-      navigate(
-        profile.role === 'admin' ? '/admin' : from === '/admin' ? '/dashboard' : from,
-        { replace: true }
-      );
+      navigate(resolvePostLoginTarget(profile.role === 'admin'), { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in.');
     } finally {
@@ -66,6 +83,16 @@ export const LoginPage: React.FC = () => {
           <h1 className="mt-5 font-display text-2xl font-bold text-[#0E0A1F]">Welcome Back</h1>
           <p className="mt-1 text-sm text-slate-600">Sign in to continue your Skill Flix journey.</p>
         </div>
+
+        {authMessage && !error && (
+          <div
+            role="status"
+            className="mt-5 flex items-start gap-2 rounded-2xl border border-purple-200 bg-purple-50 px-4 py-2.5 text-left text-xs font-medium text-[#4C1D95]"
+          >
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#7B1FFE]" aria-hidden="true" />
+            <span>{authMessage}</span>
+          </div>
+        )}
 
         {error && (
           <div
@@ -139,7 +166,11 @@ export const LoginPage: React.FC = () => {
 
         <p className="mt-6 text-center text-xs text-slate-600">
           Don’t have an account?{' '}
-          <Link to="/register" className="font-bold text-[#7B1FFE] hover:underline">
+          <Link
+            to={`/register${registerSearch}`}
+            state={routeState || undefined}
+            className="font-bold text-[#7B1FFE] hover:underline"
+          >
             Sign Up Free
           </Link>
         </p>

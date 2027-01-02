@@ -13,6 +13,11 @@ import {
   Users,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import {
+  buildEnrollLoginState,
+  buildEnrollLoginUrl,
+  ENROLL_AUTH_MESSAGE,
+} from '../lib/authRedirect';
 import { formatMoney } from '../lib/dataService';
 import { isAuthorizedAdminEmail } from '../lib/firebase';
 import { lazyWithRetry } from '../lib/lazyWithRetry';
@@ -196,7 +201,7 @@ export const CourseDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { courses, currency, currentUser, toggleLessonComplete, notify } = useApp();
+  const { courses, currency, currentUser, loading, toggleLessonComplete, notify } = useApp();
 
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [activeEpisode, setActiveEpisode] = useState<FlattenedEpisode | null>(null);
@@ -234,6 +239,27 @@ export const CourseDetailPage: React.FC = () => {
       setActiveEpisode(target);
     }
   }, [course, requestedEpisodeId, episodes, canAccessAll]);
+
+  // Block direct enrollment/checkout URL bypasses for unauthenticated users
+  const requestedEnroll = searchParams.get('enroll') || searchParams.get('checkout');
+  useEffect(() => {
+    if (!course || !requestedEnroll || loading) return;
+    if (!currentUser && !canAccessAll) {
+      const coursePath = `/courses/${course.slug}`;
+      notify('Sign in required', ENROLL_AUTH_MESSAGE, 'info');
+      navigate(buildEnrollLoginUrl(coursePath), {
+        replace: true,
+        state: buildEnrollLoginState(coursePath),
+      });
+    }
+  }, [course, requestedEnroll, loading, currentUser, canAccessAll, navigate, notify]);
+
+  // Immediately close checkout modal if the session ends
+  useEffect(() => {
+    if (!loading && !currentUser && checkoutOpen) {
+      setCheckoutOpen(false);
+    }
+  }, [loading, currentUser, checkoutOpen]);
 
   if (!course) {
     return (
@@ -282,9 +308,15 @@ export const CourseDetailPage: React.FC = () => {
       }
       return;
     }
+    if (loading) {
+      return;
+    }
     if (!currentUser) {
-      notify('Sign in required', 'Please sign in or create an account to enroll.', 'info');
-      navigate('/login', { state: { from: `/courses/${course.slug}` } });
+      const coursePath = `/courses/${course.slug}`;
+      notify('Sign in required', ENROLL_AUTH_MESSAGE, 'info');
+      navigate(buildEnrollLoginUrl(coursePath), {
+        state: buildEnrollLoginState(coursePath),
+      });
       return;
     }
     setCheckoutOpen(true);
@@ -525,9 +557,13 @@ export const CourseDetailPage: React.FC = () => {
                   isEnrolled={isEnrolled}
                   onPlay={handleOpenEpisode}
                   onLockedClick={() => {
+                    if (loading) return;
                     if (!currentUser) {
-                      notify('Sign in required', 'Sign in and enroll to watch this episode.', 'info');
-                      navigate('/login', { state: { from: `/courses/${course.slug}` } });
+                      const coursePath = `/courses/${course.slug}`;
+                      notify('Sign in required', ENROLL_AUTH_MESSAGE, 'info');
+                      navigate(buildEnrollLoginUrl(coursePath), {
+                        state: buildEnrollLoginState(coursePath),
+                      });
                     } else {
                       notify('Package locked', 'Enroll in this package to unlock all premium episodes.', 'info');
                       setCheckoutOpen(true);
@@ -560,8 +596,8 @@ export const CourseDetailPage: React.FC = () => {
         </Suspense>
       )}
 
-      {/* Payment Checkout Modal (loaded on demand) */}
-      {checkoutOpen && (
+      {/* Payment Checkout Modal (loaded on demand, authenticated users only) */}
+      {checkoutOpen && currentUser && (
         <Suspense fallback={null}>
           <CheckoutPaymentModal
             open={checkoutOpen}

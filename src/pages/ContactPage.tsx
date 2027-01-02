@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Mail, MapPin, Phone, Send } from 'lucide-react';
+import { CheckCircle2, Mail, Phone, Send } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
 export const ContactPage: React.FC = () => {
@@ -75,15 +75,6 @@ export const ContactPage: React.FC = () => {
                 <div>
                   <p className="text-xs text-slate-500">Email Support</p>
                   <p className="mt-0.5 text-sm font-semibold text-[#0E0A1F] break-all">{settings.supportEmail}</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-purple-100 text-[#7B1FFE]">
-                  <MapPin className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <div>
-                  <p className="text-xs text-slate-500">Head Office</p>
-                  <p className="mt-0.5 text-sm font-semibold text-[#0E0A1F]">{settings.officeAddress}</p>
                 </div>
               </div>
             </div>

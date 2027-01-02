@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, Lock, BadgeCheck, UserCheck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { getSafeInternalRedirect, type LoginRedirectState } from '../lib/authRedirect';
 import { Logo } from '../components/Logo';
 import {
   getActiveAttribution,
@@ -50,7 +51,16 @@ interface VerifiedReferralInfo {
 export const RegisterPage: React.FC = () => {
   const { register } = useApp();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
+  const routeState = (location.state as LoginRedirectState | null) || null;
+  const from = getSafeInternalRedirect(routeState?.from || searchParams.get('next'), '/dashboard');
+  const loginQuery = new URLSearchParams();
+  const nextParam = searchParams.get('next');
+  const reasonParam = searchParams.get('reason');
+  if (nextParam) loginQuery.set('next', nextParam);
+  if (reasonParam) loginQuery.set('reason', reasonParam);
+  const loginSearch = loginQuery.toString() ? `?${loginQuery.toString()}` : '';
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -151,7 +161,7 @@ export const RegisterPage: React.FC = () => {
     setSubmitting(true);
     try {
       await register(cleanName, cleanEmail, password, cleanPhone, resolvedState);
-      navigate('/dashboard', { replace: true });
+      navigate(from, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to create account.');
     } finally {
@@ -422,7 +432,11 @@ export const RegisterPage: React.FC = () => {
 
         <p className="mt-6 text-center text-xs text-slate-600">
           Already registered?{' '}
-          <Link to="/login" className="font-bold text-[#7B1FFE] hover:underline">
+          <Link
+            to={`/login${loginSearch}`}
+            state={routeState || undefined}
+            className="font-bold text-[#7B1FFE] hover:underline"
+          >
             Sign In
           </Link>
         </p>

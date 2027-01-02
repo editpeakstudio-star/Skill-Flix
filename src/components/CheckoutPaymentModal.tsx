@@ -14,8 +14,10 @@ import {
   Zap,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { ENROLL_AUTH_MESSAGE } from '../lib/authRedirect';
 import { copyToClipboard } from '../lib/clipboard';
 import { formatMoney, uid } from '../lib/dataService';
+import { auth, isFirebaseConfigured } from '../lib/firebase';
 import {
   buildUpiDeepLink,
   createGatewayOrder,
@@ -152,7 +154,7 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
     [paymentConfig.upiId, paymentConfig.payeeName, course.priceInr, course.slug]
   );
 
-  if (!open) return null;
+  if (!open || !currentUser || !currentUser.uid) return null;
 
   const bothDisabled = !paymentConfig.manualEnabled && !paymentConfig.autoEnabled;
 
@@ -204,9 +206,9 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
   const handleManualSubmit = async () => {
     setErrorMsg('');
     setErrorCode(null);
-    if (!currentUser) {
+    if (!currentUser || !currentUser.uid || (isFirebaseConfigured && auth?.currentUser?.uid !== currentUser.uid)) {
       setErrorCode('AUTH_REQUIRED');
-      setErrorMsg('Please sign in before submitting a payment.');
+      setErrorMsg(ENROLL_AUTH_MESSAGE);
       return;
     }
     const utrCheck = validateUtrNumber(utrInput);
@@ -301,8 +303,9 @@ export const CheckoutPaymentModal: React.FC<CheckoutPaymentModalProps> = ({
 
   const handleAutomaticPayment = async () => {
     setErrorMsg('');
-    if (!currentUser) {
-      setErrorMsg('Please sign in before paying.');
+    if (!currentUser || !currentUser.uid || (isFirebaseConfigured && auth?.currentUser?.uid !== currentUser.uid)) {
+      setErrorCode('AUTH_REQUIRED');
+      setErrorMsg(ENROLL_AUTH_MESSAGE);
       return;
     }
     if (!gatewayStatus?.configured) {

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Mail, MapPin, Phone } from 'lucide-react';
+import { Mail, Phone } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Logo } from './Logo';
 
@@ -57,10 +57,6 @@ export const Footer: React.FC = () => {
                 <a href={`mailto:${settings.supportEmail}`} className="hover:text-white transition-colors break-all">
                   {settings.supportEmail}
                 </a>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-purple-400" aria-hidden="true" />
-                <span>{settings.officeAddress}</span>
               </li>
             </ul>
           </div>

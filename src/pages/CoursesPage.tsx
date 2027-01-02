@@ -1,14 +1,58 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import {
+  buildCourseLoginState,
+  buildCourseLoginUrl,
+  COURSE_ACCESS_AUTH_MESSAGE,
+} from '../lib/authRedirect';
 import { CourseCard } from '../components/CourseCard';
 
 export const CoursesPage: React.FC = () => {
-  const { publishedCourses, categories, currency, setCurrency } = useApp();
+  const { publishedCourses, categories, currency, setCurrency, currentUser, loading, notify } = useApp();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedCategory = searchParams.get('category') || 'all';
   const [search, setSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState(requestedCategory);
   const [levelFilter, setLevelFilter] = useState('all');
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc' | 'videos'>('featured');
+
+  useEffect(() => {
+    setCategoryFilter(requestedCategory);
+  }, [requestedCategory]);
+
+  // Block direct category URL access for unauthenticated users and return them after login
+  useEffect(() => {
+    if (requestedCategory !== 'all' && !loading && !currentUser) {
+      const targetPath = `/courses?category=${encodeURIComponent(requestedCategory)}`;
+      notify('Sign in required', COURSE_ACCESS_AUTH_MESSAGE, 'info');
+      navigate(buildCourseLoginUrl(targetPath), {
+        replace: true,
+        state: buildCourseLoginState(targetPath),
+      });
+    }
+  }, [requestedCategory, loading, currentUser, navigate, notify]);
+
+  const handleCategoryChange = (value: string) => {
+    if (value !== 'all' && !loading && !currentUser) {
+      const targetPath = `/courses?category=${encodeURIComponent(value)}`;
+      notify('Sign in required', COURSE_ACCESS_AUTH_MESSAGE, 'info');
+      navigate(buildCourseLoginUrl(targetPath), {
+        state: buildCourseLoginState(targetPath),
+      });
+      return;
+    }
+    setCategoryFilter(value);
+    const next = new URLSearchParams(searchParams);
+    if (value === 'all') {
+      next.delete('category');
+    } else {
+      next.set('category', value);
+    }
+    setSearchParams(next, { replace: true });
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -87,7 +131,7 @@ export const CoursesPage: React.FC = () => {
           <div className="md:col-span-3">
             <select
               value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
+              onChange={(e) => handleCategoryChange(e.target.value)}
               aria-label="Filter by category"
               className="w-full rounded-full border border-purple-200 bg-[#FBF9FF] px-4 py-2.5 text-sm text-[#0E0A1F] focus:border-[#7B1FFE] focus:outline-none"
             >
@@ -140,7 +184,7 @@ export const CoursesPage: React.FC = () => {
               type="button"
               onClick={() => {
                 setSearch('');
-                setCategoryFilter('all');
+                handleCategoryChange('all');
                 setLevelFilter('all');
               }}
               className="mt-5 rounded-full bg-brand-gradient px-5 py-2.5 text-xs font-semibold text-white shadow-violet-glow"

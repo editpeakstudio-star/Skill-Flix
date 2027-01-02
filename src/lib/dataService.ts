@@ -612,6 +612,9 @@ export async function deleteCategoryRemote(categoryId: string): Promise<void> {
 
 export async function saveOrderRemote(order: Order): Promise<void> {
   if (!isFirebaseConfigured || !db) return;
+  if (!auth?.currentUser || auth.currentUser.uid !== order.userId) {
+    throw new Error('Please sign in to your account before enrolling in a course.');
+  }
   try {
     await setDoc(doc(db, 'orders', order.id), order);
   } catch (err) {

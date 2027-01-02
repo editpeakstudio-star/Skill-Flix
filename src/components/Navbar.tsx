@@ -22,6 +22,12 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import {
+  buildCourseLoginState,
+  buildCourseLoginUrl,
+  COURSE_ACCESS_AUTH_MESSAGE,
+  isCourseReturnPath,
+} from '../lib/authRedirect';
 import { subscribeUserConversations } from '../lib/supportService';
 import type { SupportConversation } from '../types';
 import { Logo } from './Logo';
@@ -491,7 +497,7 @@ export const Navbar: React.FC = () => {
                 <div className="mb-5 rounded-2xl border border-white/[0.08] bg-gradient-to-br from-white/[0.05] to-white/[0.015] p-4 backdrop-blur-md">
                   <p className="font-display text-sm font-semibold text-slate-50">Welcome to Skill Flix</p>
                   <p className="mt-1 text-xs leading-relaxed text-slate-400">
-                    Sign in to access your enrolled courses, affiliate tools, and dashboards.
+                    Sign in to access your enrolled courses and dashboards.
                   </p>
                 </div>
 
@@ -504,7 +510,16 @@ export const Navbar: React.FC = () => {
                       <Link
                         key={item.label}
                         to={item.to}
-                        onClick={() => setMobileOpen(false)}
+                        onClick={(e) => {
+                          setMobileOpen(false);
+                          if (!isAuthenticated && isCourseReturnPath(item.to)) {
+                            e.preventDefault();
+                            notify('Sign in required', COURSE_ACCESS_AUTH_MESSAGE, 'info');
+                            navigate(buildCourseLoginUrl(item.to), {
+                              state: buildCourseLoginState(item.to),
+                            });
+                          }
+                        }}
                         className={`group relative flex items-center justify-between rounded-xl border px-3 py-2.5 text-[13.5px] font-medium transition-all duration-200 ${
                           item.highlight
                             ? 'border-indigo-300/30 bg-gradient-to-r from-[#5B21B6]/70 via-[#4338CA]/55 to-[#1D4ED8]/45 font-semibold text-white shadow-[0_6px_20px_rgba(79,70,229,0.28)] hover:brightness-110'
